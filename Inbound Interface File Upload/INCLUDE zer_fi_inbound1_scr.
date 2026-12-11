@@ -1,0 +1,51 @@
+*&---------------------------------------------------------------------*
+*&  Include           ZER_FI_INBOUND1_SCR
+*&---------------------------------------------------------------------*
+SELECTION-SCREEN BEGIN OF BLOCK b1 WITH FRAME TITLE text-001.
+PARAMETERS: p_cop   TYPE c RADIOBUTTON GROUP g1,
+            a3s_cfg TYPE c RADIOBUTTON GROUP g1,
+            p_ret   TYPE c RADIOBUTTON GROUP g1,
+            p_gld   TYPE c RADIOBUTTON GROUP g1. " added by prabodh on 01.07.2026
+SELECTION-SCREEN END OF BLOCK b1.
+
+SELECTION-SCREEN BEGIN OF BLOCK b2 WITH FRAME TITLE text-002.
+PARAMETERS: p_xml TYPE c AS CHECKBOX .
+PARAMETERS: p_file LIKE rlgrap-filename.
+PARAMETERS: p_ftp TYPE c AS CHECKBOX USER-COMMAND ftp DEFAULT 'X'.
+SELECTION-SCREEN END OF BLOCK b2.
+SELECTION-SCREEN BEGIN OF BLOCK b3 WITH FRAME TITLE text-003.
+PARAMETERS: p_test AS CHECKBOX DEFAULT 'X'.
+PARAMETERS: p_ftpbg AS CHECKBOX.
+SELECTION-SCREEN END OF BLOCK b3.
+
+
+AT SELECTION-SCREEN ON VALUE-REQUEST FOR p_file.
+  CALL FUNCTION 'F4_FILENAME'
+    EXPORTING
+      program_name = syst-cprog
+    IMPORTING
+      file_name    = p_file.
+
+AT SELECTION-SCREEN OUTPUT.
+  LOOP AT SCREEN.
+    IF screen-name = 'P_RS' OR screen-name = 'P_MN' OR screen-name = 'P_ML'
+       OR screen-name = 'P_EM' OR screen-name = 'P_DG' OR screen-name = 'P_WL' OR screen-name = 'P_AH'
+      OR screen-name = 'P_XML' ."OR SCREEN-NAME = 'P_COP' OR SCREEN-NAME = 'P_RET'.
+
+      screen-input  = 0.
+      screen-active = 0.
+      screen-invisible = 0.
+      MODIFY SCREEN.
+    ENDIF.
+
+  ENDLOOP.
+
+  LOOP AT SCREEN.
+    IF screen-name = 'P_FILE'.
+      IF NOT p_ftp IS INITIAL.
+        screen-input  = 0.
+        screen-active = 0.
+        MODIFY SCREEN.
+      ENDIF.
+    ENDIF.
+  ENDLOOP.
