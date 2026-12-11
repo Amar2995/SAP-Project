@@ -1,0 +1,127 @@
+REPORT  zer_fi_inbound_gl_post.
+INCLUDE zer_fi_inbound1_top.
+INCLUDE zer_fi_inbound1_scr.
+INCLUDE zer_fi_inbound1_frm.
+
+START-OF-SELECTION.
+
+  PERFORM background_job_status.
+
+  "gv_jobchk is not initial if previous job is already in active status
+  IF gv_jobchk IS INITIAL.
+
+    PERFORM check_file_length USING p_file.     " Karan 05-11-2020
+    PERFORM refresh_data.
+    PERFORM get_basic_data.
+
+    IF NOT p_ftp IS INITIAL.
+      PERFORM get_data_from_ftp_new.
+    ELSE.
+      IF p_ftp = 'X'.
+        PERFORM get_data_from_ftp_new.
+      ELSE.
+        IF NOT p_xml IS INITIAL AND lv_check = ' '.
+        ELSE.
+          PERFORM get_data_from_excel USING p_file.      " Karan 05-11-2020
+        ENDIF.
+      ENDIF.
+    ENDIF.
+
+  ENDIF.
+
+END-OF-SELECTION.
+
+  DATA: it_db_files       TYPE TABLE OF zet_fi_int_file,
+        wa_db_files       TYPE zet_fi_int_file,
+        lv_fname_3char(3) TYPE c.
+
+  "gv_jobchk is not initial if previous job is already in active status
+  IF gv_jobchk IS INITIAL.
+
+    SELECT * FROM zet_fi_int_file INTO TABLE it_db_files
+                                       WHERE interface = g_int.
+
+    SORT gt_bkpf BY bktxt.
+    LOOP AT it_fi_int_file INTO wa_fi_int_file.
+      TRANSLATE wa_fi_int_file-file_name TO UPPER CASE.
+      READ TABLE it_db_files INTO wa_db_files
+                         WITH KEY file_name = wa_fi_int_file-file_name.
+      IF sy-subrc = 0.
+        CLEAR: wa_file-file_line_no.
+        wa_file-gen_desc13 = wa_fi_int_file-file_name.
+
+        PERFORM fill_error_msg USING wa_file 'ZFI_MESSAGES' '100' 'E'
+                                     wa_fi_int_file-file_name
+                                     wa_db_files-dcrdat
+                                     wa_db_files-tcrtim wa_db_files-cruser ' '.
+      ENDIF.
+
+*      IF p_cop = 'X' OR p_ret = 'X'.
+      IF p_cop = 'X' OR p_ret = 'X' or p_gld = 'X'. "--added by prabodh on 01.07.2026
+        READ TABLE gt_bkpf ASSIGNING FIELD-SYMBOL(<fs_bkpf>) WITH KEY
+                                                bktxt = wa_fi_int_file-file_name
+                                                BINARY SEARCH.
+        IF sy-subrc = 0.
+          CLEAR: wa_file-file_line_no.
+          wa_file-gen_desc13 = wa_fi_int_file-file_name.
+
+          PERFORM fill_error_msg USING wa_file 'ZFI_MESSAGES' '100' 'E'
+                                       wa_fi_int_file-file_name
+                                       <fs_bkpf>-cpudt
+                                       <fs_bkpf>-cputm <fs_bkpf>-usnam ' '.
+
+        ENDIF.
+      ENDIF.
+
+    ENDLOOP.
+    REFRESH it_db_files.
+    DATA: g_be(3) TYPE c VALUE 'BE_',
+          g_br(3) TYPE c VALUE 'BR_',
+          g_ts(3) TYPE c VALUE 'TS_'.
+
+    LOOP AT it_fi_int_file INTO wa_fi_int_file.
+      lv_fname_3char = wa_fi_int_file-file_name+0(3).
+      TRANSLATE lv_fname_3char TO UPPER CASE.
+      CASE g_int.
+        WHEN g_ems.
+          CASE lv_fname_3char.
+            WHEN g_be OR g_br OR g_ts.
+            WHEN OTHERS.
+              PERFORM fill_error_msg USING wa_file 'ZFI_MESSAGES' '108' 'E'
+                                           wa_fi_int_file-file_name
+                                           g_int '' '' ''.
+          ENDCASE.
+      ENDCASE.
+    ENDLOOP.
+
+    LOOP AT it_fi_int_file INTO wa_fi_int_file.
+      READ TABLE it_int_file_err INTO wa_int_file_err
+                             WITH KEY file_name = wa_fi_int_file-file_name.
+      IF sy-subrc <> 0.
+        "Initial testing.
+        PERFORM process_file USING wa_fi_int_file 'X'.
+
+        IF p_test IS INITIAL.
+          DELETE it_fi_inbound WHERE file_name = wa_fi_int_file-file_name.
+          IF p_ftp IS INITIAL.
+            READ TABLE it_int_file_err INTO wa_int_file_err
+                                   WITH KEY type      = 'E'.
+            IF sy-subrc <> 0.
+              CLEAR it_int_file_err.
+              PERFORM process_file USING wa_fi_int_file ''.
+            ENDIF.
+          ELSE.
+            READ TABLE it_alv_file_err INTO wa_alv_file_err
+                                   WITH KEY type      = 'E'.
+            IF sy-subrc <> 0.
+              CLEAR:it_alv_file_err.
+              PERFORM process_file USING wa_fi_int_file ''.
+            ENDIF.
+          ENDIF.
+        ENDIF.
+      ENDIF.
+    ENDLOOP.
+    PERFORM update_db_data.
+    PERFORM call_alv_grid.
+
+  ENDIF.
