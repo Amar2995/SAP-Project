@@ -1,0 +1,518 @@
+*&---------------------------------------------------------------------*
+*&  Include           ZER_FI_INBOUND_TOP
+*&---------------------------------------------------------------------*
+** FTP VARIABLES
+DATA : lv_text(200) TYPE c .
+
+TYPES: BEGIN OF ty_ftp_msg,
+         line TYPE c LENGTH 1000,
+       END OF ty_ftp_msg.
+
+TYPES: BEGIN OF ty_fileline,
+         line TYPE c LENGTH 1000,
+       END OF ty_fileline.
+
+TYPES: BEGIN OF ty_dd03l,
+         tabname   TYPE dd03l-tabname,
+         fieldname TYPE dd03l-fieldname,
+         as4local  TYPE dd03l-as4local,
+         position  TYPE dd03l-position,
+         keyflag   TYPE dd03l-keyflag,
+       END OF ty_dd03l,
+
+       BEGIN OF ty_bkpf,
+         bktxt TYPE bktxt,
+         cpudt TYPE cpudt,
+         cputm TYPE cputm,
+         usnam TYPE usnam,
+       END OF ty_bkpf,
+
+       BEGIN OF ty_gjahr,
+         gjahr TYPE gjahr,
+       END OF ty_gjahr.
+
+TYPES:ty_tab_filedata TYPE STANDARD TABLE OF ty_fileline WITH NON-UNIQUE DEFAULT KEY,
+      ty_tab_dd03l    TYPE STANDARD TABLE OF ty_dd03l    WITH NON-UNIQUE DEFAULT KEY.
+
+TYPES: BEGIN OF ty_ftp_file_list_data,
+         filename TYPE c LENGTH 128,
+         filedata TYPE ty_tab_filedata,
+       END OF ty_ftp_file_list_data.
+
+TYPES: ty_tab_ftp_msg            TYPE STANDARD TABLE OF ty_ftp_msg,
+       ty_tab_ftp_file_list_data TYPE STANDARD TABLE OF ty_ftp_file_list_data,
+       ty_tab_egl_tab_map        TYPE STANDARD TABLE OF zet_ftp_data.
+
+CONSTANTS: c_encrypt_key TYPE i VALUE 26101957,
+           cs_zf         TYPE char2 VALUE 'ZF',
+           cs_zt         TYPE char2 VALUE 'ZT',
+           cs_1200       TYPE char4 VALUE '1200'.
+
+DATA:
+*      G_FTP_HANDLE           TYPE        I, "FTP Connection Handle ID
+  g_src_folder    TYPE        c, "ZEGL_TAB_MAP-FTP_SRC_FOLDER,
+  ist_egl_tab_map TYPE        ty_tab_egl_tab_map.
+
+DATA:
+*      it_fi_inbound   TYPE TABLE OF zet_fi_inbound,
+  it_fi_inbound   TYPE TABLE OF zfi_t0007,
+  wa_fi_inbound   TYPE zet_fi_inbound,
+  it_fi_int_file  TYPE TABLE OF zet_fi_int_file,
+  wa_fi_int_file  TYPE zet_fi_int_file,
+  it_int_file_err TYPE TABLE OF zet_int_file_err,
+  wa_int_file_err TYPE zet_int_file_err,
+  it_alv_file_err TYPE TABLE OF zet_int_file_err,
+  wa_alv_file_err TYPE zet_int_file_err,
+  it_file         TYPE TABLE OF zest_fi_inbound,
+**      IT_FILE         TYPE TABLE OF ST_FILE,
+  it_filet        TYPE TABLE OF zest_fi_inbound,
+  it_file1        TYPE TABLE OF zest_fi_inbound,
+  it_file2        TYPE TABLE OF zest_fi_inbound,
+  wa_file2        TYPE zest_fi_inbound,
+  wa_file         TYPE zest_fi_inbound,
+*      WA_FILE         TYPE ST_FILE,
+  wa_file_c       TYPE zest_fi_inbound_char,
+  it_excel        TYPE TABLE OF alsmex_tabline,
+  wa_excel        TYPE alsmex_tabline,
+  wa_t001         TYPE t001,
+  wa_t100         TYPE t100,
+  it_ska1         TYPE TABLE OF ska1,
+  wa_ska1         TYPE ska1,
+  it_skb1         TYPE TABLE OF skb1,
+  wa_skb1         TYPE skb1,
+  it_skat         TYPE TABLE OF skat,
+  wa_skat         TYPE skat,
+  it_t012k        TYPE TABLE OF t012k,
+  wa_t012k        TYPE t012k,
+  it_lfa1         TYPE TABLE OF lfa1,
+  wa_lfa1         TYPE lfa1,
+  it_csks         TYPE TABLE OF csks,
+  wa_csks         TYPE csks,
+  it_doc          TYPE TABLE OF zer_doc_typ,
+  wa_doc          TYPE zer_doc_typ,
+  it_map          TYPE TABLE OF zin_map,
+  wa_map          TYPE zin_map,
+  gt_bkpf         TYPE TABLE OF ty_bkpf,
+  gt_gjahr        TYPE TABLE OF ty_gjahr,
+  gw_gjahr        TYPE ty_gjahr.
+
+DATA: l_cnt  TYPE i,
+      l_cnt1 TYPE i.
+
+DATA: it_db_files1 TYPE TABLE OF zet_fi_int_file,
+      wa_db_files1 TYPE zet_fi_int_file.
+
+FIELD-SYMBOLS: <fs_inb> TYPE zet_fi_inbound,
+               <fs_err> TYPE zet_int_file_err,
+               <fs_fil> TYPE zet_fi_int_file.
+* Mapping Tables
+DATA: it_bukrs_map      TYPE TABLE OF zet_int_comp_map,
+      wa_bukrs_map      TYPE zet_int_comp_map,
+      it_seg_map        TYPE TABLE OF zet_int_seg_map,
+      wa_seg_map        TYPE zet_int_seg_map,
+      it_cost_map       TYPE TABLE OF zet_int_cost_map,
+      wa_cost_map       TYPE zet_int_cost_map,
+      it_t005u          TYPE TABLE OF t005u,
+      wa_t005u          TYPE t005u,
+      lv_bland          TYPE regio,
+      it_zretail_states TYPE TABLE OF zretail_states,
+      wa_zretail_states TYPE zretail_states.
+* END OF MAPPING
+
+DATA :  lv_length TYPE i .
+DATA: file_str TYPE string.
+
+* INTERFACE VALUES
+DATA: g_rsys TYPE ze_interface VALUE 'RSI',
+      g_minc TYPE ze_interface VALUE 'MIN',
+      g_mile TYPE ze_interface VALUE 'MIL',
+      g_ems  TYPE ze_interface VALUE 'EMS',
+      g_bpm  TYPE ze_interface VALUE 'BPM',
+      g_dgt  TYPE ze_interface VALUE 'DGF',
+      g_wln  TYPE ze_interface VALUE 'WEL',
+      g_afh  TYPE ze_interface VALUE 'HFC',
+      g_vsm  TYPE ze_interface VALUE 'VSM',
+      g_cfg  TYPE ze_interface VALUE 'CFG',
+      g_cop  TYPE ze_interface VALUE 'COP',
+      g_gld  TYPE ze_interface VALUE 'GLD', "--added by prabodh on 01.07.2026
+      g_ret  TYPE ze_interface VALUE 'RET',
+      g_a3s  TYPE ze_interface VALUE 'A3S',
+      g_int  TYPE ze_interface.
+
+DATA: g_rsys_doctyp  TYPE bkpf-blart VALUE 'YR',
+      g_mile_doctyp  TYPE bkpf-blart VALUE 'YM',
+      g_minc_doctyp  TYPE bkpf-blart VALUE 'ZF',
+      g_gld_doctyp   TYPE bkpf-blart VALUE 'GP', "addedby prabodh on 28.07.2026
+      g_ems_doctyp   TYPE bkpf-blart VALUE 'YE',
+      g_bpm_doctyp   TYPE bkpf-blart VALUE 'YB',
+      g_dgt_doctyp   TYPE bkpf-blart VALUE 'YD',
+      g_wln_doctyp   TYPE bkpf-blart VALUE 'YW',
+      g_afh_doctyp   TYPE bkpf-blart VALUE 'AH',
+      g_vsm_doctyp   TYPE bkpf-blart VALUE 'VS',
+      g_cfg_doctyp   TYPE bkpf-blart VALUE 'ZD',
+      g_ret_doctyp   TYPE bkpf-blart VALUE 'ZT',
+      g_doctyp       TYPE bkpf-blart,
+      g_ftptyp       TYPE zet_login_ftp-report_type,
+      g_bukrs        TYPE t001-bukrs,
+      g_minacs_jv_no TYPE bkpf-belnr.
+
+DATA: g_err_seq_no TYPE i.
+
+* FTP DETAILS
+DATA : gv_slen                   TYPE i,
+       gv_key                    TYPE i VALUE 26101957,
+       gv_spwd(30),
+       wa_ftp_user               TYPE zet_login_ftp,
+       wa_ftp_path               TYPE zet_path_ftp,
+       rfc_destination           TYPE rfcdes-rfcdest,
+       ex_handle                 TYPE i,
+       gv_data(100),
+       gv_cmd(120),
+       gv_cmd_move(120),
+       gv_file_name(120),
+       gv_file_name_wo_path(120) TYPE c.
+DATA : lv_check TYPE c.
+TYPES: BEGIN OF ty_ftp_file_data,
+         line_data(4000),
+       END OF ty_ftp_file_data.
+DATA: it_ftp_file_data TYPE TABLE OF ty_ftp_file_data,
+      wa_ftp_file_data TYPE ty_ftp_file_data.
+
+TYPES: BEGIN OF ty_ftp_files,
+         fname(132),
+       END OF ty_ftp_files.
+DATA: it_ftp_files TYPE TABLE OF ty_ftp_files,
+      wa_ftp_files TYPE ty_ftp_files.
+
+
+DATA: gv_ay_stax_gl TYPE setleaf-setname VALUE 'ZFI_AY_STAX_GL',
+      it_ay_stax_gl TYPE TABLE OF setleaf,
+      wa_ay_stax_gl TYPE setleaf,
+      it_valid_asyr TYPE TABLE OF zet_validassy,
+      wa_valid_asyr TYPE zet_validassy.
+
+
+TYPES: BEGIN OF ty_bat,
+         item(200) TYPE c,
+       END OF ty_bat.
+DATA: it_bat            TYPE TABLE OF ty_bat,
+      wa_bat            TYPE ty_bat,
+      it_delbat_pc      TYPE TABLE OF ty_bat,
+      it_movfile_ftp    TYPE TABLE OF ty_bat,
+      it_bat_rename     TYPE TABLE OF ty_bat,
+      v_bat_file        TYPE string,
+      v_delbat_pcfile   TYPE string,
+      v_bat_file_rename TYPE string,
+      zfstag            TYPE skb1-fstag.
+DATA : gw_zfi_main_gl TYPE zfi_main_gl.
+
+DATA :it_file_table       TYPE TABLE OF sdokpath,
+      it_dir_table        LIKE TABLE OF sdokpath,
+      wa_file_table       TYPE sdokpath,
+      v_directory(64)     TYPE c,
+      v_directory_new(64) TYPE c,
+      v_file_count        TYPE i,
+      v_dir_count         TYPE i.
+
+* END OF FTP DETAILS
+
+* FI DOC POSTING BAPI VARIABLE
+DATA: wa_bapihead   TYPE         bapiache09,
+      it_bapigl     TYPE TABLE OF bapiacgl09,
+      it_bapiacc    TYPE TABLE OF bapiacar09,
+      it_bapiamt    TYPE TABLE OF bapiaccr09,
+      it_bapiacextc TYPE TABLE OF bapiacextc,
+      it_accpay     TYPE TABLE OF bapiacap09,
+      it_bapiacre09 TYPE TABLE OF bapiacre09,
+      it_bapiret    TYPE TABLE OF bapiret2 WITH HEADER LINE,
+      wa_bapigl     TYPE bapiacgl09,
+      wa_bapiamt    TYPE bapiaccr09,
+      wa_bapiacextc TYPE bapiacextc,
+      wa_accpay     TYPE bapiacap09,
+      wa_bapiret    TYPE bapiret2,
+      wa_bapiacre09 TYPE bapiacre09,
+      wa_bapiacc    TYPE bapiacar09,
+      g_txn         TYPE awtyp,
+      g_key         TYPE awkey,
+      g_sys         TYPE awsys,
+      v_fiscyear    TYPE gjahr,
+      v_fiscperiod  TYPE monat.
+DATA: g_sy_datum TYPE sy-datum,
+      g_sy_uzeit TYPE sy-uzeit,
+      g_sy_uname TYPE sy-uname.
+
+DATA :gv_profit_ctr TYPE   bapiacgl09-profit_ctr.
+
+* ALV GRID VARIABLES
+DATA: gv_repid LIKE sy-repid VALUE sy-repid.
+DATA: it_fcat     TYPE slis_t_fieldcat_alv,
+      wa_fcat     TYPE slis_fieldcat_alv,
+      wa_layout   TYPE  slis_layout_alv,
+      wrk_variant LIKE disvariant.
+
+DATA: gt_events   TYPE slis_t_event.
+DATA: gc_top_of_page_db  TYPE slis_formname VALUE 'TOP_OF_PAGE_DB'.
+DATA: gt_list_top_of_page TYPE slis_t_listheader.
+DATA: gt_list_end_of_page TYPE slis_t_listheader.
+*END OF ALV
+
+*BAPI - ACC_DOCUMENT_POST
+DATA: it_extn2      TYPE TABLE OF zebapi_ac_doc_extn2,
+      wa_extn2      TYPE zebapi_ac_doc_extn2,
+      it_bapi_extn2 TYPE TABLE OF bapiparex,
+      wa_bapi_extn2 TYPE bapiparex.
+DATA: v_file       TYPE string.
+DATA : gv_ind TYPE i.
+
+
+*FTP FIELDS....
+TYPES:BEGIN OF ty_result,
+        line(100) TYPE c,
+      END OF ty_result.
+DATA: it_result TYPE TABLE OF ty_result,
+      wa_result TYPE ty_result.
+
+DATA: g_ftphdl         TYPE i,
+      g_ftphost(64)    TYPE c,
+      g_ftpkey         TYPE i VALUE 26101957,
+      g_ftplen         TYPE i,
+      g_ftpcmd(100)    TYPE c,
+      g_ftpcmd1(100)   TYPE c,
+      g_ftpuser(30)    TYPE c,
+      g_ftppwd(30)     TYPE c,
+      g_ftpcompress    TYPE c VALUE 'N',
+      g_ftpdest        LIKE rfcdes-rfcdest VALUE 'SAPFTP',
+      g_ftpdest_a      LIKE rfcdes-rfcdest VALUE 'SAPFTPA',
+      g_ftpdestftp     LIKE rfcdes-rfcdest,
+      g_ftpblob_length TYPE i,
+      it_ftpblob       TYPE TABLE OF blob,
+      wa_ftpblob       TYPE blob,
+      gv_jobname       TYPE btcjob,
+      gv_jobchk        TYPE char1.
+TYPES: BEGIN OF ty_ftpdata,
+         line(100) TYPE c,
+       END OF ty_ftpdata.
+DATA:it_ftpdata TYPE TABLE OF ty_ftpdata,
+     wa_ftpdata TYPE ty_ftpdata.
+* END OF FTP FIELDS
+
+*Common Subroutines
+*&---------------------------------------------------------------------*
+*&      Form  CHECK_FILE_LENGTH
+*&---------------------------------------------------------------------*
+FORM check_file_length USING v_file.
+  DATA: v_len TYPE i.
+
+  v_len = strlen( v_file ).
+  IF v_len >= 128.
+    MESSAGE 'File Path is Long, Keep it Short&Simple!!!' TYPE 'I'. STOP.
+    PERFORM fill_error_msg USING wa_file 'ZFI_MESSAGES' '112' 'E' '' '' '' '' '' .
+    wa_int_file_err-interface  = g_int.
+    wa_int_file_err-file_name  = v_file.
+    g_err_seq_no               = g_err_seq_no + 1.
+    wa_int_file_err-err_seq_no = g_err_seq_no.
+    wa_int_file_err-message    = 'File Path is Long, Keep it Short&Simple!!!'.
+    APPEND wa_int_file_err TO it_int_file_err.
+  ENDIF.
+
+ENDFORM.                    " CHECK_FILE_LENGTH
+
+TYPES : BEGIN OF st_file,
+          file_line_no    TYPE c LENGTH 10,
+          comp_code       TYPE c LENGTH 8,
+          co_code         TYPE c LENGTH 4,
+          budget_code     TYPE c LENGTH 1,
+          account_code    TYPE c LENGTH 10,
+          monat           TYPE c LENGTH 7,
+          analysis_code1  TYPE c LENGTH 16,
+          analysis_code2  TYPE c LENGTH 10,
+          analysis_code3  TYPE c LENGTH 16,
+          analysis_code4  TYPE c LENGTH 10,
+          analysis_code5  TYPE c LENGTH 10,
+          analysis_code6  TYPE c LENGTH 18,
+          analysis_code7  TYPE c LENGTH 12, "LENGTH 10,  "changed by sufyan(02.09.2021)
+          analysis_code8  TYPE c LENGTH 20,
+          analysis_code9  TYPE c LENGTH 16,
+          analysis_code10 TYPE c LENGTH 10,
+          waers           TYPE c LENGTH 5,
+          debit_credit    TYPE c LENGTH 1,
+          description     TYPE c LENGTH 50,
+          journal_source  TYPE c LENGTH 4,
+          journal_type    TYPE c LENGTH 5,
+          base_amount     TYPE c LENGTH 16,
+          trans_date      TYPE c LENGTH 10,
+          due_date        TYPE c LENGTH 10,
+          trans_ref       TYPE c LENGTH 32,
+          account_code2   TYPE c LENGTH 10,
+          account_period3 TYPE c LENGTH 8,
+          gen_desc        TYPE c LENGTH 50,
+          gen_desc2       TYPE c LENGTH 4,
+          gen_desc3       TYPE c LENGTH 20,
+          gen_desc4       TYPE c LENGTH 4,
+          gen_desc5       TYPE c LENGTH 4,
+          gen_desc6       TYPE c LENGTH 4,
+          gen_desc7       TYPE c LENGTH 4,
+          gen_desc8       TYPE c LENGTH 4,
+          gen_desc9       TYPE c LENGTH 4,
+          gen_desc10      TYPE c LENGTH 4,
+          gen_desc11      TYPE c LENGTH 10,
+          gen_desc12      TYPE c LENGTH 50,
+          gen_desc13      TYPE c LENGTH 64,
+          gen_desc14      TYPE c LENGTH 50,
+          gen_desc15      TYPE c LENGTH 30,
+          gen_desc16      TYPE c LENGTH 50,
+          gen_desc17      TYPE c LENGTH 50,
+          gen_desc18      TYPE c LENGTH 50,
+          gen_desc19      TYPE c LENGTH 50,
+          gen_desc20      TYPE c LENGTH 50,
+          gen_date1       TYPE c LENGTH 4,
+          trans_date4     TYPE c LENGTH 10,
+          gen_date3       TYPE c LENGTH 10,
+          umskz           TYPE c LENGTH 1,
+          sap_segment     TYPE c LENGTH 10,
+          sap_kostl       TYPE c LENGTH 10,
+          sap_prctr       TYPE c LENGTH 10,
+          bukrs           TYPE c LENGTH 4,
+          tax             TYPE c LENGTH 2,
+          hsn_sac         TYPE c LENGTH 16,
+          plc_sup         TYPE c LENGTH 16,
+          buspla          TYPE c LENGTH 4,
+          secco           TYPE c LENGTH 4,
+          gst_part        TYPE c LENGTH 10,
+          tds             TYPE c LENGTH 2,
+          tax_type        TYPE c LENGTH 1,
+          base_amt        TYPE c LENGTH 21,
+          log             TYPE c LENGTH 255,
+          type            TYPE c LENGTH 1,
+          amount_val      TYPE c LENGTH 64,
+          serial_no       TYPE c LENGTH 10,
+
+        END OF st_file.
+
+DATA: it_data TYPE TABLE OF st_file,
+      wa_data TYPE st_file.
+
+DATA : patho1     TYPE string,
+       patho2     TYPE string,
+       pathof     TYPE string,
+       pathos     TYPE string,
+       gv_file    TYPE string,
+       lv_data    TYPE string,
+       file_name1 TYPE c LENGTH 64.
+
+*************************for file path from AL11**********************
+DATA: result   LIKE STANDARD TABLE OF salfldir
+                   WITH HEADER LINE,
+
+      lv_tabix TYPE sy-tabix,
+      flag     TYPE c VALUE 0.
+
+TYPES : BEGIN OF st_file1,
+
+          comp_code       TYPE c LENGTH 8,
+          co_code         TYPE c LENGTH 4,
+          budget_code     TYPE c LENGTH 1,
+          account_code    TYPE c LENGTH 10,
+          monat           TYPE c LENGTH 7,
+          analysis_code1  TYPE c LENGTH 16,
+          analysis_code2  TYPE c LENGTH 10,
+          analysis_code3  TYPE c LENGTH 16,
+          analysis_code4  TYPE c LENGTH 10,
+          analysis_code5  TYPE c LENGTH 10,
+          analysis_code6  TYPE c LENGTH 18,
+          analysis_code7  TYPE c LENGTH 12, "LENGTH 10,  "changed by sufyan(02.09.2021)LENGTH 10,
+          analysis_code8  TYPE c LENGTH 20,
+          analysis_code9  TYPE c LENGTH 16,
+          analysis_code10 TYPE c LENGTH 10,
+          waers           TYPE c LENGTH 5,
+          debit_credit    TYPE c LENGTH 1,
+          description     TYPE c LENGTH 50,
+          journal_source  TYPE c LENGTH 4,
+          journal_type    TYPE c LENGTH 5,
+          base_amount     TYPE c LENGTH 16,
+          trans_date      TYPE c LENGTH 10,
+          due_date        TYPE c LENGTH 10,
+          trans_ref       TYPE c LENGTH 32,
+          account_code2   TYPE c LENGTH 10,
+          account_period3 TYPE c LENGTH 8,
+          gen_desc        TYPE c LENGTH 50,
+          gen_desc2       TYPE c LENGTH 4,
+          gen_desc3       TYPE c LENGTH 20,
+          gen_desc4       TYPE c LENGTH 4,
+          gen_desc5       TYPE c LENGTH 4,
+          gen_desc6       TYPE c LENGTH 4,
+          gen_desc7       TYPE c LENGTH 4,
+          gen_desc8       TYPE c LENGTH 4,
+          gen_desc9       TYPE c LENGTH 4,
+          gen_desc10      TYPE c LENGTH 4,
+          gen_desc11      TYPE c LENGTH 10,
+          gen_desc12      TYPE c LENGTH 50,
+          gen_desc13      TYPE c LENGTH 64,
+          gen_desc14      TYPE c LENGTH 50,
+          gen_desc15      TYPE c LENGTH 30,
+          gen_desc16      TYPE c LENGTH 50,
+          gen_desc17      TYPE c LENGTH 50,
+          gen_desc18      TYPE c LENGTH 50,
+          gen_desc19      TYPE c LENGTH 50,
+          gen_desc20      TYPE c LENGTH 50,
+          gen_date1       TYPE c LENGTH 4,
+          trans_date4     TYPE c LENGTH 10,
+          gen_date3       TYPE c LENGTH 10,
+        END OF st_file1.
+
+DATA : it_file3 TYPE TABLE OF st_file1,
+       wa_file3 TYPE st_file1.
+
+DATA : it_data1 TYPE TABLE OF st_file1,
+       wa_data1 TYPE st_file1.
+
+
+DATA: gv_lines_998 TYPE i VALUE '998',
+      gv_lines     TYPE i,
+      gv_sytab     TYPE sy-tabix,
+      gv_999_amt   TYPE dmbtr,
+      gv_999_glac  TYPE saknr VALUE '900050',
+      gv_999_prctr TYPE prctr VALUE 'W-MU2',
+      gv_park      TYPE c.
+TYPES: BEGIN OF file_p_path,
+         file_path TYPE rlgrap-filename,
+       END OF file_p_path.
+DATA :   gt_file_path TYPE TABLE OF file_p_path,
+         gs_file_path TYPE file_p_path.
+DATA : lv_pass          TYPE zet_login_ftp-pword,
+       lv_g_ftplen      TYPE i,
+       lv_g_ftpkey      TYPE i VALUE 26101957,
+       lv_g_ftppwd(30)  TYPE c,
+       lv_g_ftpuser(30) TYPE c,
+       lv_g_ftphost(64) TYPE c,
+       lv_g_ftpdest_a   LIKE rfcdes-rfcdest VALUE 'SAPFTPA',
+       lv_g_ftphdl      TYPE i,
+       lv_cnt           TYPE i.
+
+DATA :
+  lv_s_count   TYPE i,
+  lv_e_count   TYPE i,
+  lv_total     TYPE i,
+  lv_file_name TYPE ze_gen_desc13.
+
+DATA: it_fi_pro TYPE STANDARD TABLE OF z6t_int_email, "ADDED BY VIJAY GUPTA 16/12/2020
+      wa_fi_pro TYPE z6t_int_email.
+FIELD-SYMBOLS : <fs_1> TYPE zet_int_file_err. "ADDED BY VIJAY GUPTA 16/12/2020
+
+*****************************************************added by vijay gupta 16/12/2020**************************************
+DATA: docdata      LIKE sodocchgi1,
+      objpack      LIKE sopcklsti1 OCCURS 1 WITH HEADER LINE,      " internal tables declared for sending attachments to the mail
+      objtxt       LIKE solisti1 OCCURS 10 WITH HEADER LINE,
+      objbin_final LIKE solisti1 OCCURS 10 WITH HEADER LINE,
+      reclist      LIKE somlreci1 OCCURS 1 WITH HEADER LINE,
+      tab_lines    TYPE sy-tabix.
+
+DATA: c_tab TYPE c VALUE cl_abap_char_utilities=>horizontal_tab,
+      c_ret TYPE c VALUE cl_abap_char_utilities=>cr_lf.
+
+DATA: n        TYPE i,
+      it_imdgl TYPE TABLE OF zretail_imd_gl.
+*****************************************************************************8****
+
+DATA : cl_check TYPE c,
+       gv_post  TYPE char1.
