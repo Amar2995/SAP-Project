@@ -1,0 +1,3222 @@
+************************************************************************
+* Confidential and Proprietary                                         *
+* All Rights Reserved by AEGIS Ltd.                                    *
+* Report    :   ZER_VEDOR_MASTER_DOWNLOAD
+* Created by:   Viral Shah                                             *
+* Created on:   24-Dec-2014.                                           *
+* Version:      1.0                                                    *
+* Comments: Vendor Master Display/ Download                            *
+*----------------------------------------------------------------------*
+* Modification Log:
+* Date        Programmer      Correction    Description
+* DD.MM.YYYY  XXXXXXXXXXX     XXX           XXXXXXXXXXXXXXXXXXXXXXXXX
+*----------------------------------------------------------------------*
+*&-----------------------------------------------------------------------*
+* Modified By            : Vijay Gupta                                   *
+* Date of Modification   : 28-Sep-2022                                   *
+* Change Request No      : AEDK927647                                    *
+* Reason Of Modification : 3 fields added for 1200 company code          *
+*                          - Name of Representative                      *
+*                          - Type of business                            *
+*                          - Type of industry                            *
+*------------------------------------------------------------------------*
+*&-----------------------------------------------------------------------*
+* Modified By            : Vijay Gupta                                   *
+* Date of Modification   : 14-Mar-2023                                   *
+* Change Request No      : AEDK928227                                    *
+* Reason Of Modification : Company code column added and excel download  *
+*                          functionalty
+*------------------------------------------------------------------------*
+*&-----------------------------------------------------------------------*
+* Modified By            : Lopamudra Singh                               *
+* Date of Modification   : 24-Aug-2023                                   *
+* Change Request No      : AEDK928998                                    *
+* Reason Of Modification : Added 3 new email id column                   *
+*------------------------------------------------------------------------*
+*&-----------------------------------------------------------------------*
+* Modified By            :Omkar Kadam                                 *
+* Date of Modification   : 14-Oct-2024                                   *
+* Change Request No      :                            *
+* Reason Of Modification : New 4 columns addition and field catlog changes
+
+*------------------------------------------------------------------------*
+
+*&-----------------------------------------------------------------------*
+* Modified By            :Pramod Singh                                *
+* Date of Modification   : 4-Aug-2025                                   *
+* JIRA ID                :  SP-389                          *
+* Reason Of Modification : New colums containing main code and Main child tagging column is added
+
+*------------------------------------------------------------------------*
+
+*&-----------------------------------------------------------------------*
+* Modified By            :Pramod Singh                                *
+* Date of Modification   : 5-Nov-2026                                   *
+* JIRA ID                :  SP-489                          *
+* Reason Of Modification : Corrections of vendor Master Report
+
+*------------------------------------------------------------------------*
+
+
+REPORT  ZER_VENDOR_MASTER_DOWNLOAD.
+**********TOP Declaration**********
+TYPE-POOLS: SLIS.
+TABLES:     CDHDR, LFA1, LFB1, J_1IMOVEND.
+TYPES:      BEGIN      OF   TY_FINAL,
+              LIFNR           TYPE LIFNR,
+              NAME            TYPE CHAR140,
+              J_1IPANNO       TYPE J_1IMOVEND-J_1IPANNO,
+              STR_SUPPL1      TYPE ADRC-STR_SUPPL1,
+              STR_SUPPL2      TYPE ADRC-STR_SUPPL2,
+              STREET          TYPE ADRC-STREET,
+              CITY1           TYPE ADRC-CITY1,
+              BEZEI           TYPE T005U-BEZEI,
+              POST_CODE1      TYPE ADRC-POST_CODE1,
+              SMTP_ADDR       TYPE ADR6-SMTP_ADDR,
+* { Begin of addition: AEDK928998
+              SMTP_ADDR1      TYPE ADR6-SMTP_ADDR,
+              SMTP_ADDR2      TYPE ADR6-SMTP_ADDR,
+              SMTP_ADDR3      TYPE ADR6-SMTP_ADDR,
+*  }End of addition: AEDK928998
+              TEL_NUMBER      TYPE ADR2-TEL_NUMBER,
+              BANKA           TYPE BNKA-BANKA,
+              BANKN           TYPE LFBK-BANKN,
+              J_1ISERN        TYPE J_1IMOVEND-J_1ISERN,
+              J_1ILSTNO       TYPE J_1IMOVEND-J_1ILSTNO,
+              J_1ICSTNO       TYPE J_1IMOVEND-J_1ICSTNO,
+              ZWELS           TYPE LFB1-ZWELS,
+              STATUS          TYPE CHAR10,                     "Till here it is Excel Format
+              LAND1           TYPE LFA1-LAND1,
+              REGIO           TYPE LFA1-REGIO,
+              REGIO_N         TYPE T005U-BEZEI,
+              TEL_MOB         TYPE ADRC-TEL_NUMBER,
+              VBUND           TYPE LFA1-VBUND,
+              STCD1           TYPE LFA1-STCD1,
+              STCD2           TYPE LFA1-STCD2,
+              STCD3           TYPE LFA1-STCD3,
+              STCD4           TYPE LFA1-STCD4,
+              STENR           TYPE LFA1-STENR,
+              LNRZA           TYPE LFA1-LNRZA,
+              SORT1           TYPE ADRC-SORT1,
+              SORT2           TYPE ADRC-SORT2,
+              REMARK          TYPE ADRCT-REMARK,
+              TITLE           TYPE CHAR20, "ADRC-TITLE,
+              AKONT           TYPE LFB1-AKONT,
+              ALTKN           TYPE LFA1-LNRZA,
+              PERNR           TYPE CHAR8, "LFB1-PERNR,
+              GUZTE           TYPE LFB1-GUZTE,
+              ZAHLS           TYPE LFB1-ZAHLS,
+              TXT50           TYPE SKAT-TXT50,
+              EMPFK           TYPE LFZA-EMPFK,
+              KTOKK           TYPE LFA1-KTOKK,
+              INV_WITHT       TYPE LFBW-WITHT,
+              INV_WT_WITHCD   TYPE LFBW-WT_WITHCD,
+              INV_WT_SUBJCT   TYPE LFBW-WT_SUBJCT,
+              INV_WT_RECTYP   TYPE LFBW-QSREC,
+              PAY_WITHT       TYPE LFBW-WITHT,
+              PAY_WT_WITHCD   TYPE LFBW-WT_WITHCD,
+              PAY_WT_SUBJCT   TYPE LFBW-WT_SUBJCT,
+              PAY_WT_RECTYP   TYPE LFBW-QSREC,
+              FRGRP           TYPE LFB1-FRGRP,
+              MAIN_CODE       TYPE LFA1-LIFNR,   "Added by Pramod for SP-389   "TR conflict
+              MAIN_CHILD      TYPE LFA1-STCD2,    "Added by Pramod for SP-389   "TR Conflict
+              GST_CLAS(30)    TYPE C,
+
+              ZZFSO           TYPE TEXT100,
+              ZZFOSP_ACT      TYPE TEXT50,
+              ZZFOSP_STAT     TYPE TEXT30,
+              ZZFOSP_STAT1    TYPE ZZTEXT,
+              ZZAG_ST_DT      TYPE DATUM,
+              ZZAG_EN_DT      TYPE DATUM,
+              ZZCOM_SUM       TYPE TEXT200,
+              ZZAG_DET_NAME   TYPE TEXT50,
+              ZZAG_DET_EMAIL  TYPE AD_SMTPADR,
+              ZZAG_GRP        TYPE ZZYES_NO,
+              ZZDEPART        TYPE TEXT30,
+              ZZLAST_REV_DT   TYPE DATUM,
+              KVERM           TYPE KVERM,                  " karan 08.09.2020
+              ZZPA_AD         TYPE ZACHAR15,
+              ZZPER           TYPE ZSCHAR3,
+              SERVICE         TYPE ZSERV,     "Added by Vijay 17/2/22
+              DEPARTMENT      TYPE ZDEPA,     "Added by Vijay 17/2/22
+              J_1KFREPRE      TYPE REPRES,  "Name of Representative  "Added by Vijay 28/9/22
+              J_1KFTBUS       TYPE GESTYP,  "Type of business        "Added by Vijay 28/9/22
+              J_1KFTIND       TYPE INDTYP,  "Type of industry        "Added by Vijay 28/9/22
+              BUKRS           TYPE BUKRS,
+              NAME1           TYPE LFA1-NAME1,
+
+*    *******   Begin of addition by BALAJI  *******
+
+*              ZZPA_AD        TYPE ZACHAR15,
+*              ZZPER          TYPE ZSCHAR3,
+              VEN_CLASS       TYPE J_1IGTAKLD,
+              BANKS           TYPE BANKS,
+              BANKL           TYPE BANKK,
+              KOINH           TYPE KOINH_FI,
+              WT_WITHCD1      TYPE LFBW-WT_WITHCD,
+              WT_WITHCD2      TYPE LFBW-WT_WITHCD,
+              WITHT1          TYPE LFBW-WITHT,
+              WITHT2          TYPE LFBW-WITHT,
+
+              """"""""""  Added By Omkar Dated 14.10.2024 """"""
+              SCAC            TYPE LFA1-SCACD,
+              """"""""""""""""""""""""""""""""""""""""""""""""
+
+              """""""""""""Added by Aditi on 13.11.2024"""""""""""""""""
+              REPRF           TYPE LFB1-REPRF,
+              ERDAT           TYPE LFB1-ERDAT,
+              ERNAM           TYPE LFB1-ERNAM,
+*              ZWELS type lfb1-ZWELS,
+*              zahls           TYPE lfb1-zahls,
+
+              SECCODE         TYPE FIWTIN_TAN_EXEM-SECCODE,
+              WT_EXNR         TYPE FIWTIN_TAN_EXEM-WT_EXNR,
+              WT_EXRT         TYPE FIWTIN_TAN_EXEM-WT_EXRT,
+              WT_EXDF         TYPE FIWTIN_TAN_EXEM-WT_EXDF,
+              WT_EXDT         TYPE FIWTIN_TAN_EXEM-WT_EXDT,
+              WT_WTEXRS       TYPE FIWTIN_TAN_EXEM-WT_WTEXRS,
+              WITHT           TYPE FIWTIN_TAN_EXEM-WITHT,
+              TEXT40          TYPE T059U-TEXT40,
+              WT_WITHCD       TYPE FIWTIN_TAN_EXEM-WT_WITHCD,
+              TEXT401         TYPE T059ZT-TEXT40,
+              FIWTIN_EXEM_THR TYPE FIWTIN_TAN_EXEM-FIWTIN_EXEM_THR,
+              WAERS           TYPE FIWTIN_TAN_EXEM-WAERS,
+              """"""""""""""""""""""""""""""""""""""""""""""""""""""""""""
+              SPERQ           TYPE KURZTEXT,
+              TLFXS           TYPE TLFXS,
+* *******   End of addition by BALAJI  *******
+              IND_KEY         TYPE LFA1-BRSCH,
+              MIN_IND         TYPE LFB1-MINDK,
+              USER_ID         TYPE LFA1-ERNAM,
+
+*************************  Adding by : Amar *******************************
+
+*            adding six fields for bank account
+              BANKN1          TYPE LFBK-BANKN,
+              BANKN2          TYPE LFBK-BANKN,
+              BANKN3          TYPE LFBK-BANKN,
+              BANKN4          TYPE LFBK-BANKN,
+              BANKN5          TYPE LFBK-BANKN,
+
+*          adding bank key details
+              BANKL1          TYPE LFBK-BANKL,
+              BANKL2          TYPE LFBK-BANKL,
+              BANKL3          TYPE LFBK-BANKL,
+              BANKL4          TYPE LFBK-BANKL,
+              BANKL5          TYPE LFBK-BANKL,
+
+*          adding account holder details
+              KOINH1          TYPE LFBK-KOINH,
+              KOINH2          TYPE LFBK-KOINH,
+              KOINH3          TYPE LFBK-KOINH,
+              KOINH4          TYPE LFBK-KOINH,
+              KOINH5          TYPE LFBK-KOINH,
+
+*          adding name of bank details
+              BANKA1          TYPE BNKA-BANKA,
+              BANKA2          TYPE BNKA-BANKA,
+              BANKA3          TYPE BNKA-BANKA,
+              BANKA4          TYPE BNKA-BANKA,
+              BANKA5          TYPE BNKA-BANKA,
+
+
+              BVTYP           TYPE LFBK-BVTYP,
+              BVTYP1          TYPE LFBK-BVTYP,
+              BVTYP2          TYPE LFBK-BVTYP,
+              BVTYP3          TYPE LFBK-BVTYP,
+              BVTYP4          TYPE LFBK-BVTYP,
+              BVTYP5          TYPE LFBK-BVTYP,
+
+              BAHNS           TYPE LFA1-BAHNS,
+              KRAUS           TYPE LFA1-KRAUS,
+              STCD5           TYPE LFA1-STCD5,
+
+            END        OF   TY_FINAL.
+
+TYPES:      BEGIN               OF   TY_HEADER,
+              HEADER TYPE CHAR50,
+*            VENDOR_CODE         TYPE CHAR50,
+*            VENDOR_NAME         TYPE CHAR50,
+*            PAN_NUMBER          TYPE CHAR50,
+*            ADDRESS1            TYPE CHAR50,
+*            ADDRESS2            TYPE CHAR50,
+*            ADDRESS3            TYPE CHAR50,
+*            ADDRESS4            TYPE CHAR50,
+*            ADDRESS5            TYPE CHAR50,
+*            ADDRESS6            TYPE CHAR50,
+*            E_MAIL_ID           TYPE CHAR50,
+*            TELEPHONE_NUMBER    TYPE CHAR50,
+*            BANK_NAME           TYPE CHAR50,
+*            BANK_ACCOUNT_NUMBER TYPE CHAR50,
+*            SERVICE_TAX_REG_NO  TYPE CHAR50,
+*            LBT_NO              TYPE CHAR50,
+*            WCT_NO              TYPE CHAR50,
+*            MODE_OF_PAYMENT     TYPE CHAR50,
+*            VENDOR_STATUS       TYPE CHAR50,
+            END                 OF   TY_HEADER.
+TYPES:      BEGIN      OF   TY_CDHDR,
+              OBJECTID TYPE CHAR10,
+            END        OF   TY_CDHDR.
+DATA:       I_FINAL           TYPE TABLE OF TY_FINAL,
+            I_HEADER          TYPE TABLE OF TY_HEADER,
+            I_CDHDR           TYPE TABLE OF CDHDR,
+            I_OBJECTID        TYPE TABLE OF TY_CDHDR,
+            I_LFA1            TYPE TABLE OF LFA1,
+            I_LFB1            TYPE TABLE OF LFB1,
+            I_ADRC            TYPE TABLE OF ADRC,
+            I_ADRCT           TYPE TABLE OF ADRCT,
+            I_ADR2            TYPE TABLE OF ADR2,
+            I_ADR6            TYPE TABLE OF ADR6,
+            I_LFZA            TYPE TABLE OF LFZA,
+            I_END             TYPE TABLE OF J_1IMOVEND,
+            I_LFBK            TYPE TABLE OF LFBK,
+            I_LFBW            TYPE TABLE OF LFBW,
+            I_BNKA            TYPE TABLE OF BNKA,
+            I_T005U           TYPE TABLE OF T005U,
+            I_SKAT            TYPE TABLE OF SKAT,
+            I_ZER_ANCORA_DSA  TYPE TABLE OF ZER_ANCORA_DSA,
+            "Added by Aditi on 13.11.2024
+            I_FIWTIN_TAN_EXEM TYPE TABLE OF FIWTIN_TAN_EXEM,
+            I_T059U           TYPE TABLE OF T059U,
+            I_T059ZT          TYPE TABLE OF T059ZT.
+
+DATA:       W_FINAL           TYPE TY_FINAL,
+            W_HEADER          TYPE TY_HEADER,
+            W_CDHDR           TYPE CDHDR,
+            W_OBJECTID        TYPE TY_CDHDR,
+            W_LFA1            TYPE LFA1,
+            W_LFB1            TYPE LFB1,
+            W_ADRC            TYPE ADRC,
+            W_ADRCT           TYPE ADRCT,
+            W_ADR2            TYPE ADR2,
+            W_ADR6            TYPE ADR6,
+            W_LFZA            TYPE LFZA,
+            W_END             TYPE J_1IMOVEND,
+            W_LFBK            TYPE LFBK,
+            W_LFBW            TYPE LFBW,
+            W_BNKA            TYPE BNKA,
+            W_T005U           TYPE T005U,
+            W_SKAT            TYPE SKAT,
+            W_T001            TYPE T001,
+            W_ZER_ANCORA_DSA  TYPE ZER_ANCORA_DSA,
+            "Added by Aditi on 13.11.2024
+            W_FIWTIN_TAN_EXEM TYPE FIWTIN_TAN_EXEM,
+            W_T059U           TYPE  T059U,
+            W_T059ZT          TYPE T059ZT.
+
+DATA:       LD_FILENAME  TYPE STRING,
+            LD_FILENAME1 TYPE STRING,
+            LD_PATH      TYPE STRING,
+            LD_FULLPATH  TYPE STRING,
+            LD_RESULT    TYPE I,
+            GD_FILE      TYPE C,
+            V_DATE       TYPE CHAR8,
+            LV_VEN1      TYPE  CHAR20,
+            LV_VEN2      TYPE  CHAR20.
+
+
+DATA:       I_FCAT TYPE SLIS_T_FIELDCAT_ALV,
+            I_EVTS TYPE SLIS_T_EVENT,
+            I_TOP  TYPE SLIS_T_LISTHEADER,
+            V_TOP  TYPE SLIS_FORMNAME VALUE 'TOP_OF_PAGE'.
+
+DATA:       OBJFILE TYPE REF TO CL_GUI_FRONTEND_SERVICES.
+DATA:       DYFIELDS LIKE DYNPREAD OCCURS 1 WITH HEADER LINE.
+DATA : LV_GST TYPE C.
+
+* { Begin of addition: AEDK928998
+DATA: LV_SMTP_ADDR TYPE ADR6-SMTP_ADDR,
+      LV_SMTP1     TYPE ADR6-SMTP_ADDR,
+      LV_SMTP2     TYPE ADR6-SMTP_ADDR,
+      LV_SMTP3     TYPE ADR6-SMTP_ADDR,
+      LV_SMTP4     TYPE ADR6-SMTP_ADDR.
+
+
+TYPES: BEGIN OF TY_BANK,
+         LIFNR TYPE LIFNR,
+         BANKN TYPE LFBK-BANKN,
+         BANKL TYPE LFBK-BANKL,
+         KOINH TYPE LFBK-KOINH,
+       END OF TY_BANK.
+
+TYPES: TY_BANK_TAB TYPE STANDARD TABLE OF TY_BANK WITH EMPTY KEY.
+
+
+TYPES: BEGIN OF TY_BANK_MAP,
+         LIFNR TYPE LIFNR,
+         BANKS TYPE TY_BANK_TAB,
+       END OF TY_BANK_MAP.
+
+
+
+DATA: GT_BANK_MAP TYPE HASHED TABLE OF TY_BANK_MAP
+                  WITH UNIQUE KEY LIFNR.
+
+* } End of addition: AEDK928998
+
+********Parameter Selection********
+SELECTION-SCREEN: BEGIN     OF    BLOCK B1 WITH FRAME TITLE TEXT-001.
+PARAMETERS      : P_BUKRS  TYPE  BUKRS OBLIGATORY, "OBLIGATORY.
+                  P_STATUS TYPE  C LENGTH 10.
+
+SELECT-OPTIONS  : S_DATE    FOR   CDHDR-UDATE,
+                  S_VENDOR  FOR   CDHDR-OBJECTID,
+                  S_KTOKK   FOR   LFA1-KTOKK,
+                  S_ERDAT   FOR   LFB1-ERDAT,
+                  S_PAN     FOR   J_1IMOVEND-J_1IPANNO.
+PARAMETERS      : P_DNLD    AS    CHECKBOX DEFAULT '' USER-COMMAND CL1.
+PARAMETERS      : P_AL11 TYPE RLGRAP-FILENAME LOWER CASE MODIF ID AL1.   "SP-486
+SELECTION-SCREEN  BEGIN     OF    LINE.
+SELECTION-SCREEN  COMMENT   1(31) TRP.
+PARAMETERS:       P_FILE    TYPE  RLGRAP-FILENAME.
+SELECTION-SCREEN  END       OF    LINE.
+SELECTION-SCREEN: END  OF  BLOCK B1.
+********SCREEN VALIDATIONS********
+
+INITIALIZATION.
+  TRP = 'Download Path'.
+  LOOP AT SCREEN.
+    IF SCREEN-NAME EQ '%_P_FILE_%_APP_%-TEXT' OR SCREEN-NAME EQ 'P_FILE' OR SCREEN-NAME EQ 'TRP'.
+      SCREEN-INVISIBLE = 1.
+*      SCREEN-ACTIVE = 0.
+      MODIFY SCREEN.
+    ENDIF.
+  ENDLOOP.
+
+AT SELECTION-SCREEN ON P_BUKRS.
+  CLEAR W_T001.
+  SELECT SINGLE * FROM T001 INTO W_T001 WHERE BUKRS = P_BUKRS.
+  IF SY-SUBRC NE 0.
+    MESSAGE 'Please select valid company code' TYPE 'E'.
+  ENDIF.
+
+AT SELECTION-SCREEN OUTPUT.
+  LOOP AT SCREEN.
+    IF P_DNLD = 'X'.
+      CASE SCREEN-NAME.
+        WHEN '%_P_FILE_%_APP_%-TEXT' OR 'P_FILE' OR 'TRP'.
+          SCREEN-INVISIBLE = 0.
+          SCREEN-INPUT = 1.
+          SCREEN-ACTIVE = 1.
+          MODIFY SCREEN.
+        WHEN OTHERS.
+      ENDCASE.
+    ELSE.
+      CASE SCREEN-NAME.
+        WHEN '%_P_FILE_%_APP_%-TEXT' OR 'P_FILE' OR 'TRP'.
+          SCREEN-INVISIBLE = 1.
+          SCREEN-INPUT = 0.
+          SCREEN-ACTIVE = 0.
+          MODIFY SCREEN.
+        WHEN OTHERS.
+      ENDCASE.
+    ENDIF.
+
+        IF SCREEN-GROUP1 = 'AL1'.
+
+      IF P_BUKRS = '2100'.
+        SCREEN-ACTIVE = 1.
+        SCREEN-INVISIBLE = 0.
+      ELSE.
+        SCREEN-ACTIVE = 0.
+        SCREEN-INVISIBLE = 1.
+      ENDIF.
+
+      MODIFY SCREEN.
+
+    ENDIF.
+
+  ENDLOOP.
+
+*AT SELECTION-SCREEN OUTPUT.
+*
+*  LOOP AT SCREEN.
+*
+*    IF SCREEN-GROUP1 = 'AL1'.
+*
+*      IF P_BUKRS = '2100'.
+*        SCREEN-ACTIVE = 1.
+*        SCREEN-INVISIBLE = 0.
+*      ELSE.
+*        SCREEN-ACTIVE = 0.
+*        SCREEN-INVISIBLE = 1.
+*      ENDIF.
+*
+*      MODIFY SCREEN.
+*
+*    ENDIF.
+*
+*  ENDLOOP.
+
+AT SELECTION-SCREEN ON VALUE-REQUEST FOR P_FILE.
+**  CALL FUNCTION 'F4_FILENAME'
+**    EXPORTING
+**      PROGRAM_NAME = SYST-CPROG
+**    IMPORTING
+**      FILE_NAME    = P_FILE.
+  CLEAR: LD_FILENAME1, V_DATE.
+  CONCATENATE SY-DATUM+6(2) SY-DATUM+4(2) SY-DATUM(4) INTO V_DATE.
+  CONCATENATE 'VENDOR' SY-UNAME V_DATE SY-UZEIT INTO LD_FILENAME1 SEPARATED BY '_'.
+  CONCATENATE LD_FILENAME1 '.XLS' INTO LD_FILENAME1.
+  CREATE OBJECT OBJFILE.
+
+  CALL METHOD OBJFILE->FILE_SAVE_DIALOG
+    EXPORTING
+      WINDOW_TITLE      = 'File Save Dialog'
+      DEFAULT_EXTENSION = 'XLSX'
+      DEFAULT_FILE_NAME = LD_FILENAME1
+      INITIAL_DIRECTORY = 'E:\'
+    CHANGING
+      FILENAME          = LD_FILENAME
+      PATH              = LD_PATH
+      FULLPATH          = LD_FULLPATH
+      USER_ACTION       = LD_RESULT.
+  IF LD_FILENAME1 NE LD_FILENAME.
+    CLEAR LD_FULLPATH.
+    CONCATENATE LD_PATH LD_FILENAME1 INTO LD_FULLPATH.
+  ENDIF.
+
+
+
+  CLEAR DYFIELDS.
+  DYFIELDS-FIELDNAME = 'P_FILE'.
+  DYFIELDS-FIELDVALUE = LD_FULLPATH.
+  APPEND DYFIELDS.
+
+  CALL FUNCTION 'DYNP_VALUES_UPDATE'
+    EXPORTING
+      DYNAME     = SY-CPROG
+      DYNUMB     = SY-DYNNR
+    TABLES
+      DYNPFIELDS = DYFIELDS.
+  IF SY-SUBRC <> 0.
+* Implement suitable error handling here
+  ENDIF.
+
+*  LOOP AT SCREEN.
+*    IF SCREEN-NAME = 'P_FILE'.
+*      SCREEN-INPUT = 0.
+*      MODIFY SCREEN.
+*    ENDIF.
+*  ENDLOOP.
+
+********START-OF-SELECTION********
+START-OF-SELECTION.
+
+  PERFORM GET_DATA.
+  PERFORM PROCESS_DATA.
+  PERFORM PREPARE_FACT.
+  IF I_FINAL[] IS NOT INITIAL.
+    IF P_DNLD = 'X'.
+**      SOC for SP-486
+*      IF SY-BATCH = 'X'.
+**        PERFORM EXCEL_DOWNLOAD_AL11.
+*      ELSE.
+**    EOC for SP-486
+      PERFORM EXCEL_DOWNLOAD1.
+    ELSEIF SY-BATCH = 'X' AND P_BUKRS = '2100'.
+      PERFORM EXCEL_DOWNLOAD_AL11.
+    ELSEIF P_BUKRS = '1200' OR P_BUKRS = '2100'.  "Added for SP-489
+      PERFORM SHOW_ALV.                           "Added for SP-489
+    ENDIF.   "SP-486
+  ELSE.
+
+*        else.
+    PERFORM SHOW_ALV.
+  ENDIF.
+*  ENDIF.
+*  endif.
+*&---------------------------------------------------------------------*
+*&      Form  GET_DATA
+*&---------------------------------------------------------------------*
+FORM GET_DATA .
+  IF P_DNLD = 'X' AND P_FILE IS INITIAL.
+    MESSAGE 'Please specify file download path!' TYPE 'I'.
+    STOP.
+  ENDIF.
+
+  SELECT * FROM CDHDR INTO TABLE I_CDHDR
+                      WHERE OBJECTCLAS EQ 'KRED'
+                        AND OBJECTID   IN S_VENDOR
+                        AND UDATE      IN S_DATE
+  AND LANGU      EQ 'E'.
+  LOOP AT I_CDHDR INTO W_CDHDR.
+    CALL FUNCTION 'CONVERSION_EXIT_ALPHA_OUTPUT'
+      EXPORTING
+        INPUT  = W_CDHDR-OBJECTID
+      IMPORTING
+        OUTPUT = W_OBJECTID-OBJECTID.
+    CALL FUNCTION 'CONVERSION_EXIT_ALPHA_INPUT'
+      EXPORTING
+        INPUT  = W_OBJECTID-OBJECTID
+      IMPORTING
+        OUTPUT = W_OBJECTID-OBJECTID.
+    APPEND W_OBJECTID TO I_OBJECTID.
+    CLEAR: W_CDHDR, W_OBJECTID.
+  ENDLOOP.
+  IF NOT I_OBJECTID[] IS INITIAL.
+
+    SELECT *
+      FROM LFB1
+      INTO TABLE I_LFB1
+      FOR ALL ENTRIES IN I_OBJECTID
+      WHERE LIFNR EQ I_OBJECTID-OBJECTID
+        AND BUKRS EQ P_BUKRS
+    AND ERDAT IN S_ERDAT.  "Added on 26-08-2026 by Pramod
+
+    IF I_LFB1 IS NOT INITIAL.
+      SELECT *
+        FROM LFA1
+        INTO TABLE I_LFA1
+        FOR ALL ENTRIES IN I_LFB1
+        WHERE LIFNR     EQ I_LFB1-LIFNR
+      AND KTOKK     IN S_KTOKK.
+    ENDIF.
+
+
+    IF NOT I_LFA1[] IS INITIAL.
+      IF NOT I_LFB1[] IS INITIAL.
+        SELECT * FROM LFBW INTO TABLE I_LFBW
+                           FOR ALL ENTRIES IN I_LFB1
+                           WHERE LIFNR EQ I_LFB1-LIFNR
+        AND BUKRS EQ I_LFB1-BUKRS.
+        SELECT * FROM SKAT INTO TABLE I_SKAT
+                           FOR ALL ENTRIES IN I_LFB1
+                           WHERE SAKNR EQ I_LFB1-AKONT
+        AND SPRAS EQ 'E'.                               "#EC CI_GENBUFF
+        SELECT * FROM LFZA INTO TABLE I_LFZA
+                           FOR ALL ENTRIES IN I_LFB1
+        WHERE LIFNR     EQ I_LFB1-LIFNR.
+
+        SELECT * FROM ZER_ANCORA_DSA INTO TABLE I_ZER_ANCORA_DSA
+          FOR ALL ENTRIES IN I_LFA1
+          WHERE VENDOR_CODE = I_LFA1-LIFNR
+        AND ENTERED_ON     IN S_DATE.
+
+
+        "Added by Aditi on 13.11.2024
+        SELECT * FROM FIWTIN_TAN_EXEM INTO TABLE I_FIWTIN_TAN_EXEM
+          FOR ALL ENTRIES IN I_LFA1
+        WHERE ACCNO = I_LFA1-LIFNR
+        AND BUKRS    = P_BUKRS.
+        """""
+
+      ENDIF.
+
+      SELECT * FROM J_1IMOVEND INTO TABLE I_END
+                               FOR ALL ENTRIES IN I_LFA1
+                               WHERE LIFNR     EQ I_LFA1-LIFNR
+      AND J_1IPANNO IN S_PAN.   "Added by Pramod on 26-08-2026
+      SELECT * FROM ADRC INTO TABLE I_ADRC
+                         FOR ALL ENTRIES  IN I_LFA1
+      WHERE ADDRNUMBER EQ I_LFA1-ADRNR.
+
+
+      IF NOT I_ADRC[] IS INITIAL.
+        SELECT * FROM ADRCT INTO TABLE I_ADRCT
+                           FOR ALL ENTRIES  IN I_ADRC
+                           WHERE ADDRNUMBER EQ I_ADRC-ADDRNUMBER
+        AND LANGU = 'E'.
+      ENDIF.
+      SELECT * FROM ADR6 INTO TABLE I_ADR6
+                         FOR ALL ENTRIES  IN I_LFA1
+      WHERE ADDRNUMBER EQ I_LFA1-ADRNR.
+      SELECT * FROM ADR2 INTO TABLE I_ADR2
+                         FOR ALL ENTRIES  IN I_LFA1
+      WHERE ADDRNUMBER EQ I_LFA1-ADRNR.
+      SELECT * FROM LFBK INTO TABLE I_LFBK
+                         FOR ALL ENTRIES  IN I_LFA1
+                         WHERE LIFNR EQ I_LFA1-LIFNR
+      AND BANKS EQ I_LFA1-LAND1.
+      IF NOT I_LFBK[] IS INITIAL.
+        SELECT * FROM BNKA INTO TABLE I_BNKA
+                           FOR ALL ENTRIES  IN I_LFBK
+                           WHERE BANKS EQ I_LFBK-BANKS
+        AND BANKL EQ I_LFBK-BANKL.
+      ENDIF.
+      SELECT * FROM T005U INTO TABLE I_T005U
+                          FOR ALL ENTRIES IN I_LFA1
+                          WHERE LAND1 = I_LFA1-LAND1
+      AND SPRAS = 'E'.
+
+      "Added by Aditi on 13.11.2024
+      SELECT * FROM T059U INTO TABLE I_T059U
+                        FOR ALL ENTRIES IN I_LFBW
+                        WHERE
+*                          land1 = i_lfa1-land1
+                          SPRAS = 'E'
+      AND WITHT = I_LFBW-WITHT.
+*                          and
+
+      SELECT * FROM T059ZT INTO TABLE I_T059ZT
+                      FOR ALL ENTRIES IN I_LFBW
+                      WHERE
+*        land1 = i_lfa1-land1
+                        SPRAS = 'E'
+      AND WITHT = I_LFBW-WITHT.
+      """"""
+    ENDIF.
+  ENDIF.
+
+
+ENDFORM.                    " GET_DATA
+*&---------------------------------------------------------------------*
+*&      Form  PROCESS_DATA
+*&---------------------------------------------------------------------*
+FORM PROCESS_DATA.
+
+  DATA :GST_LEN(10) TYPE N,
+        LV_INVGST   TYPE CHAR1,
+        C_NUMERIC   TYPE STRING VALUE ' .,0123456789',
+        C_NUM_SPL   TYPE STRING VALUE '.,0123456789*/?><|}{+=_-!@#$%^&~`:".,'.
+
+  SELECT SPERRFKT,
+         KURZTEXT
+    FROM TQ04S
+    INTO TABLE @DATA(LT_TQ04S)
+  WHERE SPRACHE = @SY-LANGU.
+
+
+  LOOP AT I_LFA1 INTO W_LFA1.
+
+    IF P_BUKRS = '1200'.
+      READ TABLE LT_TQ04S ASSIGNING FIELD-SYMBOL(<FS_TQ04S>)
+                         WITH KEY SPERRFKT = W_LFA1-SPERQ.
+      IF SY-SUBRC = 0.
+        W_FINAL-SPERQ = <FS_TQ04S>-KURZTEXT.
+      ENDIF.
+
+    ENDIF.
+
+    W_FINAL-IND_KEY = W_LFA1-BRSCH.   "added on 11.02.2026
+
+    W_FINAL-LIFNR = W_LFA1-LIFNR.
+    W_FINAL-BUKRS = P_BUKRS.
+    W_FINAL-VBUND = W_LFA1-VBUND.
+    CONCATENATE W_LFA1-NAME1
+                W_LFA1-NAME2
+                W_LFA1-NAME3
+                W_LFA1-NAME4 INTO W_FINAL-NAME SEPARATED BY SPACE.
+
+    " commented because status should only depend on specific company code and not all company codes by prabodh on 0812.2025
+*    IF w_lfa1-loevm IS INITIAL AND w_lfb1-sperr IS INITIAL.             " w_lfa1-sperr  "--changed by prabodh on 08.12.2025
+*      w_final-status = 'NORMAL'.
+*    ELSEIF w_lfa1-loevm IS NOT INITIAL AND w_lfb1-sperr IS INITIAL.     " w_lfa1-sperr  "--changed by prabodh on 08.12.2025
+*      w_final-status = 'DELETED'.
+*    ELSEIF w_lfa1-loevm IS NOT INITIAL AND w_lfb1-sperr IS NOT INITIAL. " w_lfa1-sperr  "--changed by prabodh on 08.12.2025
+*      w_final-status = 'DELETED'.
+*    ELSEIF w_lfa1-loevm IS INITIAL AND w_lfb1-sperr IS NOT INITIAL.     " w_lfa1-sperr  "--changed by prabodh on 08.12.2025
+*      w_final-status = 'BLOCKED'.
+*    ENDIF.
+    CLEAR LV_GST.
+    SELECT SINGLE  VEN_CLASS FROM J_1IMOVEND INTO LV_GST WHERE LIFNR =  W_LFA1-LIFNR.
+    IF SY-SUBRC EQ 0.
+      IF LV_GST = ''.
+        W_FINAL-GST_CLAS = 'Registered'.
+      ELSEIF LV_GST = '0'.
+        W_FINAL-GST_CLAS = 'Not Registered'.
+      ELSEIF LV_GST = '1'.
+        W_FINAL-GST_CLAS = 'Compounding Scheme'.
+      ELSEIF LV_GST =  '2'.
+        W_FINAL-GST_CLAS = 'PSU/Government Organization'.
+
+      ENDIF.
+    ENDIF.
+*   w_final-regio = w_lfa1-regio.
+    CLEAR W_ADRC.
+    READ TABLE I_ADRC INTO W_ADRC WITH KEY ADDRNUMBER = W_LFA1-ADRNR.
+    IF SY-SUBRC = 0.
+      W_FINAL-STR_SUPPL1 = W_ADRC-STR_SUPPL1.
+      W_FINAL-STR_SUPPL2 = W_ADRC-STR_SUPPL2.
+      W_FINAL-STREET     = W_ADRC-STREET.
+      W_FINAL-CITY1      = W_ADRC-CITY1.
+      CLEAR W_T005U.
+      READ TABLE I_T005U INTO W_T005U WITH KEY LAND1 = W_ADRC-COUNTRY
+                                               BLAND = W_ADRC-REGION.
+      IF SY-SUBRC EQ 0.
+        W_FINAL-BEZEI = W_T005U-BEZEI.
+      ENDIF.
+      W_FINAL-POST_CODE1 = W_ADRC-POST_CODE1.
+      CLEAR W_ADR6.
+      CLEAR LV_SMTP_ADDR.                                   "AEDK928998
+      LOOP AT  I_ADR6 INTO W_ADR6 WHERE ADDRNUMBER = W_ADRC-ADDRNUMBER.
+* { Begin of Change: AEDK928998
+*        IF w_final-smtp_addr IS INITIAL.
+*          w_final-smtp_addr = w_adr6-smtp_addr.
+*        ELSE.
+*          CONCATENATE w_final-smtp_addr  w_adr6-smtp_addr INTO
+*                      w_final-smtp_addr SEPARATED BY ';'.
+*
+*        ENDIF.
+        IF LV_SMTP_ADDR IS INITIAL.
+          LV_SMTP_ADDR = W_ADR6-SMTP_ADDR.
+        ELSE.
+          CONCATENATE LV_SMTP_ADDR  W_ADR6-SMTP_ADDR INTO
+                      LV_SMTP_ADDR SEPARATED BY ';'.
+        ENDIF.
+* } End of change: AEDK928998
+      ENDLOOP.
+
+* { Begin of addition: AEDK928998
+      IF LV_SMTP_ADDR IS NOT INITIAL.
+        CLEAR : LV_SMTP1,
+                LV_SMTP2,
+                LV_SMTP3,
+                LV_SMTP4.
+        SPLIT LV_SMTP_ADDR AT ';' INTO LV_SMTP1
+                                       LV_SMTP2
+                                       LV_SMTP3
+                                       LV_SMTP4.
+        W_FINAL-SMTP_ADDR  = LV_SMTP1.
+        W_FINAL-SMTP_ADDR1 = LV_SMTP2.
+        W_FINAL-SMTP_ADDR2 = LV_SMTP3.
+        W_FINAL-SMTP_ADDR3 = LV_SMTP4.
+      ENDIF.
+* } End of addition: AEDK928998
+
+      CLEAR W_ADR2.
+      READ TABLE I_ADR2 INTO W_ADR2 WITH KEY ADDRNUMBER = W_ADRC-ADDRNUMBER
+                                             FLGDEFAULT = 'X'.
+      IF SY-SUBRC EQ 0.
+        W_FINAL-TEL_NUMBER = W_ADR2-TEL_NUMBER.
+      ENDIF.
+    ENDIF.
+    CLEAR W_END.
+    READ TABLE I_END INTO W_END WITH KEY LIFNR = W_LFA1-LIFNR.
+    IF SY-SUBRC EQ 0.
+      W_FINAL-J_1IPANNO = W_END-J_1IPANNO.
+      W_FINAL-J_1ISERN = W_END-J_1ISERN.
+      W_FINAL-J_1ILSTNO = W_END-J_1ILSTNO.
+      W_FINAL-J_1ICSTNO = W_END-J_1ICSTNO.
+
+      W_FINAL-VEN_CLASS = W_END-VEN_CLASS.         " change by balaji"
+
+    ENDIF.
+    CLEAR W_LFB1.
+
+    READ TABLE I_LFB1 INTO W_LFB1 WITH KEY LIFNR = W_LFA1-LIFNR.
+    IF SY-SUBRC = 0.
+      W_FINAL-ZWELS = W_LFB1-ZWELS.
+      W_FINAL-FRGRP = W_LFB1-FRGRP.
+      W_FINAL-KVERM = W_LFB1-KVERM.
+      W_FINAL-TLFXS = W_LFB1-TLFXS.
+      W_FINAL-ERDAT = W_LFB1-ERDAT.   "added on 02.02.2026
+      W_FINAL-MIN_IND = W_LFB1-MINDK.   "added on 11.02.2026
+      W_FINAL-ERNAM = W_LFB1-ERNAM.    "added on 11.02.2026
+
+      IF P_BUKRS = '2100'.
+        "Added by Aditi on 28.10.2024
+        W_FINAL-REPRF = W_LFB1-REPRF.
+**        w_final-erdat = w_lfb1-erdat.
+**        w_final-ernam = w_lfb1-ernam.
+*      w_final-zahls = w_lfb1-zahls.
+        """""""""""""""""
+      ENDIF.
+**      IF w_lfa1-loevm IS INITIAL  AND w_lfb1-sperr IS INITIAL .             "AND w_lfa1-sperr IS INITIAL        "changed by prabodh on 08.12.2025
+**        w_final-status = 'NORMAL'.
+**      ELSEIF w_lfa1-loevm IS NOT INITIAL  AND w_lfb1-sperr IS INITIAL.      "AND w_lfa1-sperr IS INITIAL        "changed by prabodh on 08.12.2025
+**        w_final-status = 'DELETED'.
+**      ELSEIF w_lfa1-loevm IS NOT INITIAL AND  w_lfb1-sperr IS NOT INITIAL.  "( w_lfa1-sperr IS NOT INITIAL OR  )"changed by prabodh on 08.12.2025
+**        w_final-status = 'DELETED'.
+**      ELSEIF w_lfa1-loevm IS INITIAL AND  w_lfb1-sperr IS NOT INITIAL .     " ( w_lfa1-sperr IS NOT INITIAL OR )"changed by prabodh on 08.12.2025
+**        w_final-status = 'BLOCKED'.
+**      ENDIF.
+
+
+      "added by shruti on 18.02.2026
+      IF W_LFA1-LOEVM IS NOT INITIAL OR W_LFB1-LOEVM IS NOT INITIAL.
+*        AND ( sperr = 'X' ). "added by pramod on 26-08-2026
+        W_FINAL-STATUS = 'DELETED'.
+      ELSEIF W_LFA1-SPERR IS NOT INITIAL OR W_LFB1-SPERR IS NOT INITIAL.
+*        AND ( loevm = 'X'). "added by pramod on 26-08-2026
+        W_FINAL-STATUS = 'BLOCKED'.
+      ELSE.
+        W_FINAL-STATUS = 'NORMAL'.
+      ENDIF.
+      "eoc on 18.02.2026
+
+      IF S_ERDAT IS INITIAL OR W_FINAL-ERDAT IN S_ERDAT.
+        IF S_PAN IS INITIAL OR W_FINAL-J_1IPANNO IN S_PAN.
+          IF P_STATUS IS INITIAL OR W_FINAL-STATUS = P_STATUS.
+            APPEND W_FINAL TO I_FINAL.
+          ENDIF.
+        ENDIF.
+      ENDIF.
+
+    ENDIF.
+    CLEAR W_LFBW.
+    LOOP AT I_LFBW INTO W_LFBW WHERE LIFNR = W_LFA1-LIFNR.
+      IF W_LFBW-WITHT+0(1)  = 'I'.
+
+        IF W_FINAL-INV_WT_WITHCD IS INITIAL.
+          W_FINAL-INV_WITHT     = W_LFBW-WITHT.
+          W_FINAL-INV_WT_WITHCD = W_LFBW-WT_WITHCD.
+        ELSEIF W_FINAL-WT_WITHCD1 IS INITIAL.
+          W_FINAL-WT_WITHCD1 =  W_LFBW-WT_WITHCD.
+          W_FINAL-WITHT1     = W_LFBW-WITHT.
+        ELSE.
+          W_FINAL-WT_WITHCD2 =  W_LFBW-WT_WITHCD.
+          W_FINAL-WITHT2     = W_LFBW-WITHT.
+        ENDIF.
+
+        W_FINAL-INV_WT_SUBJCT = W_LFBW-WT_SUBJCT.
+        W_FINAL-INV_WT_RECTYP = W_LFBW-QSREC.
+      ELSE.
+        IF W_FINAL-PAY_WT_WITHCD IS INITIAL.
+          W_FINAL-PAY_WITHT     = W_LFBW-WITHT.
+          W_FINAL-PAY_WT_WITHCD = W_LFBW-WT_WITHCD.
+        ELSEIF W_FINAL-WT_WITHCD1 IS INITIAL.
+          W_FINAL-WT_WITHCD1 = W_LFBW-WT_WITHCD.
+          W_FINAL-WITHT1     = W_LFBW-WITHT.
+        ELSE.
+          W_FINAL-WT_WITHCD2 = W_LFBW-WT_WITHCD.
+          W_FINAL-WITHT2     = W_LFBW-WITHT.
+        ENDIF.
+
+
+        W_FINAL-PAY_WT_SUBJCT = W_LFBW-WT_SUBJCT.
+        W_FINAL-PAY_WT_RECTYP = W_LFBW-QSREC.
+      ENDIF.
+    ENDLOOP.
+    CLEAR W_LFBK.
+    READ TABLE I_LFBK INTO W_LFBK WITH KEY LIFNR = W_LFA1-LIFNR
+                                           BANKS = W_LFA1-LAND1.
+    IF SY-SUBRC = 0.
+      W_FINAL-BANKN = W_LFBK-BANKN.
+      W_FINAL-BVTYP = W_LFBK-BVTYP.
+
+********START OF CHANGE BY BALAJI*********
+
+      W_FINAL-BANKS = W_LFBK-BANKS.
+      W_FINAL-BANKL = W_LFBK-BANKL.
+      W_FINAL-KOINH = W_LFBK-KOINH.
+
+********START OF CHANGE BY BALAJI*********
+
+      CLEAR W_BNKA.
+
+    ENDIF.
+
+
+*Commented to avoild TR Conflict
+    DATA : LV_PAN10  TYPE CHAR10,  " Extracted PAN number (10-digit PAN)
+           LV_PAN101 TYPE CHAR10.
+    DATA : LT_SAME_PAN  TYPE TABLE OF J_1IMOVEND,  " Assuming ty_end is type of I_END
+           LV_MAIN_CODE TYPE LIFNR.
+
+    CLEAR: LV_PAN10, W_FINAL-MAIN_CODE, W_FINAL-MAIN_CHILD.
+
+    " Inside your main loop over I_LFA1 or vendor data
+    CLEAR: LV_PAN10, LV_MAIN_CODE.
+    CLEAR: W_FINAL-MAIN_CODE, W_FINAL-MAIN_CHILD.
+    CLEAR LT_SAME_PAN.
+
+    " Extract PAN from STCD3
+    LV_PAN10 = W_LFA1-STCD3+2(10).
+    CONDENSE LV_PAN10.
+
+    " Get all vendors with same PAN
+    IF LV_PAN10 IS NOT INITIAL.
+      LOOP AT I_END INTO W_END WHERE J_1IPANNO = LV_PAN10.
+        APPEND W_END TO LT_SAME_PAN.
+      ENDLOOP.
+    ELSE.
+      LV_PAN101 =  W_END-J_1IPANNO.
+    ENDIF.
+    " CASE 1: No matching PAN found → Standalone
+    IF LT_SAME_PAN IS INITIAL.
+      W_FINAL-MAIN_CHILD = 'STANDALONE'.
+      W_FINAL-MAIN_CODE  = ''.
+
+
+      " CASE 2: PAN is found
+    ELSE.
+
+      " Find the main vendor with this PAN (assume lowest LIFNR is main)
+      SORT LT_SAME_PAN BY LIFNR.
+      READ TABLE LT_SAME_PAN INTO DATA(LS_MAIN) INDEX 1.
+      LV_MAIN_CODE = LS_MAIN-LIFNR.
+
+      " If current vendor is main vendor
+      IF W_LFA1-LIFNR = LV_MAIN_CODE.
+        W_FINAL-MAIN_CHILD = 'MAIN'.
+        W_FINAL-MAIN_CODE  = LV_MAIN_CODE.
+      ELSE.
+        W_FINAL-MAIN_CHILD = 'CHILD'.
+        W_FINAL-MAIN_CODE  = LV_MAIN_CODE.
+      ENDIF.
+
+    ENDIF.
+***    Start of comment on 08-08-2025
+    IF LV_PAN101 IS NOT INITIAL.
+      READ TABLE I_LFA1 INTO DATA(W_LFA2) WITH KEY STCD3+2(10) = LV_PAN101 .
+      IF SY-SUBRC  = 0.
+        W_FINAL-MAIN_CHILD = 'MAIN'.
+        W_FINAL-MAIN_CODE = W_END-LIFNR.
+        IF W_FINAL-MAIN_CODE NE W_FINAL-LIFNR.
+          W_FINAL-MAIN_CHILD = 'CHILD'.
+        ENDIF.
+      ENDIF.
+    ENDIF.
+*** End of comment on 08-08-2025
+** EOC for SP-389
+* EOC for TR Conflict
+
+
+    """"""" Added By Omkar on 14.10.2024 """"""""""
+    IF P_BUKRS = '2100'.
+      W_FINAL-J_1KFREPRE  = W_LFA1-J_1KFREPRE.
+      W_FINAL-J_1KFTBUS   = W_LFA1-J_1KFTBUS.
+      W_FINAL-J_1KFTIND   = W_LFA1-J_1KFTIND.
+      W_FINAL-SCAC      = W_LFA1-SCACD.
+    ENDIF.
+    """"""""""""""""""""""""""""""""""""""""""""""""
+    IF P_BUKRS <> '1200'.
+
+*      IF p_dnld = 'X'.
+*        APPEND w_final TO i_final.
+*        CLEAR w_final.
+*      ENDIF.
+      "Added by aditi on 13.11.2024
+      IF P_DNLD = 'X'.
+        IF P_BUKRS = '2100'.
+          W_FINAL-TITLE   = W_LFA1-ANRED.
+
+
+          READ TABLE I_T059U INTO W_T059U WITH KEY LAND1 = W_ADRC-COUNTRY.
+          IF SY-SUBRC = 0.
+            W_FINAL-TEXT40 = W_T059U-TEXT40.
+          ENDIF.
+
+          READ TABLE I_T059ZT INTO W_T059ZT WITH KEY LAND1 = W_ADRC-COUNTRY.
+          IF SY-SUBRC = 0.
+            W_FINAL-TEXT401 = W_T059ZT-TEXT40.
+          ENDIF.
+
+
+          READ TABLE I_FIWTIN_TAN_EXEM INTO W_FIWTIN_TAN_EXEM WITH KEY ACCNO = W_LFA1-LIFNR BUKRS = P_BUKRS.
+
+          IF SY-SUBRC = 0.
+            W_FINAL-SECCODE = W_FIWTIN_TAN_EXEM-SECCODE.
+            W_FINAL-WT_EXNR = W_FIWTIN_TAN_EXEM-WT_EXNR.
+            W_FINAL-WT_EXRT = W_FIWTIN_TAN_EXEM-WT_EXRT.
+            W_FINAL-WT_EXDF = W_FIWTIN_TAN_EXEM-WT_EXDF.
+            W_FINAL-WT_EXDT = W_FIWTIN_TAN_EXEM-WT_EXDT.
+            W_FINAL-WT_WTEXRS = W_FIWTIN_TAN_EXEM-WT_WTEXRS.
+            W_FINAL-WITHT = W_FIWTIN_TAN_EXEM-WITHT.
+            W_FINAL-WT_WITHCD = W_FIWTIN_TAN_EXEM-WT_WITHCD.
+            W_FINAL-FIWTIN_EXEM_THR = W_FIWTIN_TAN_EXEM-FIWTIN_EXEM_THR.
+            W_FINAL-WAERS = W_FIWTIN_TAN_EXEM-WAERS.
+          ENDIF.
+
+          W_FINAL-KTOKK   = W_LFA1-KTOKK.
+          W_FINAL-LAND1   = W_LFA1-LAND1.
+          W_FINAL-REGIO   = W_LFA1-REGIO.
+          W_FINAL-REGIO_N = W_FINAL-BEZEI.
+          W_FINAL-VBUND   = W_LFA1-VBUND.
+          W_FINAL-STCD1   = W_LFA1-STCD1.
+          W_FINAL-STCD2   = W_LFA1-STCD2.
+          W_FINAL-STCD3   = W_LFA1-STCD3.
+          W_FINAL-STCD4   = W_LFA1-STCD4.
+          W_FINAL-STCD5   = W_LFA1-STCD5.
+          W_FINAL-BAHNS   = W_LFA1-BAHNS.
+          W_FINAL-KRAUS   = W_LFA1-KRAUS.
+          W_FINAL-STENR   = W_LFA1-STENR.
+          W_FINAL-LNRZA   = W_LFA1-LNRZA.
+
+          W_FINAL-SERVICE    = W_LFA1-SERVICE.
+          W_FINAL-DEPARTMENT = W_LFA1-DEPARTMENT.
+
+          W_FINAL-ZZPA_AD = W_LFA1-ZZPA_AD.
+          W_FINAL-ZZPER   = W_LFA1-ZZPER.
+
+
+          """"""""""""
+          CLEAR W_ADRC.
+          READ TABLE I_ADRC INTO W_ADRC WITH KEY ADDRNUMBER = W_LFA1-ADRNR.
+          IF SY-SUBRC = 0.
+            W_FINAL-SORT1 = W_ADRC-SORT1.
+            W_FINAL-SORT2 = W_ADRC-SORT2.
+            CLEAR W_ADRCT.
+            READ TABLE I_ADRCT INTO W_ADRCT WITH KEY ADDRNUMBER = W_ADRC-ADDRNUMBER.
+            IF SY-SUBRC = 0.
+              W_FINAL-REMARK = W_ADRCT-REMARK.
+            ENDIF.
+            IF W_FINAL-TITLE IS INITIAL. "Added by aditi on 13.11.2024
+              CASE W_ADRC-TITLE.
+                WHEN '0001'.
+                  W_FINAL-TITLE = 'Ms.'.
+                WHEN '0002'.
+                  W_FINAL-TITLE = 'Mr.'.
+                WHEN '0003'.
+                  W_FINAL-TITLE = 'Company'.
+                WHEN '0004'.
+                  W_FINAL-TITLE = 'Mr. and Mrs.'.
+                WHEN OTHERS.
+              ENDCASE.
+            ENDIF.
+*        W_FINAL-TITLE    = W_ADRC-TITLE.
+            CLEAR W_ADR2.
+            READ TABLE I_ADR2 INTO W_ADR2 WITH KEY ADDRNUMBER = W_ADRC-ADDRNUMBER
+                                                   R3_USER = '3'.
+            IF SY-SUBRC EQ 0.
+              W_FINAL-TEL_MOB = W_ADR2-TEL_NUMBER.
+            ENDIF.
+          ENDIF.
+          CLEAR W_LFB1.
+          READ TABLE I_LFB1 INTO W_LFB1 WITH KEY LIFNR = W_LFA1-LIFNR.
+          IF SY-SUBRC = 0.
+            W_FINAL-AKONT = W_LFB1-AKONT.
+            CLEAR W_SKAT.
+            READ TABLE I_SKAT INTO W_SKAT WITH KEY SAKNR = W_LFB1-AKONT.
+            IF SY-SUBRC = 0.
+              W_FINAL-TXT50 = W_SKAT-TXT50.
+            ENDIF.
+            W_FINAL-ALTKN = W_LFB1-ALTKN.
+            W_FINAL-PERNR = W_LFB1-PERNR.
+            W_FINAL-GUZTE = W_LFB1-GUZTE.
+            W_FINAL-ZWELS = W_LFB1-ZWELS.
+            W_FINAL-ZAHLS = W_LFB1-ZAHLS.
+            W_FINAL-KVERM = W_LFB1-KVERM.
+          ENDIF.
+          CLEAR W_LFZA.
+          READ TABLE I_LFZA INTO W_LFZA WITH KEY LIFNR = W_LFA1-LIFNR.
+          IF SY-SUBRC = 0.
+            W_FINAL-EMPFK = W_LFZA-EMPFK.
+          ENDIF.
+
+**************      karan-FS 27.07.2020  *************
+          IF SY-MANDT EQ '120' OR SY-MANDT EQ '220' OR SY-MANDT EQ '300'  .
+            W_FINAL-ZZFSO            = W_LFA1-ZZFSO .
+            W_FINAL-ZZFOSP_ACT       = W_LFA1-ZZFOSP_ACT.
+            W_FINAL-ZZFOSP_STAT      = W_LFA1-ZZFOSP_STAT.
+            IF W_LFA1-ZZFOSP_STAT1 EQ '1'.
+              W_FINAL-ZZFOSP_STAT1 = 'Out of Bussiness'.
+            ELSEIF  W_LFA1-ZZFOSP_STAT1 EQ '2'.
+              W_FINAL-ZZFOSP_STAT1 = 'Mutual Consent'.
+            ENDIF.
+*      w_final-ZZFOSP_STAT1     = w_lfa1-ZZFOSP_STAT1.
+            W_FINAL-ZZAG_ST_DT       = W_LFA1-ZZAG_ST_DT .
+            W_FINAL-ZZAG_EN_DT       = W_LFA1-ZZAG_EN_DT.
+            W_FINAL-ZZCOM_SUM        = W_LFA1-ZZCOM_SUM.
+            W_FINAL-ZZAG_DET_NAME    = W_LFA1-ZZAG_DET_NAME.
+            W_FINAL-ZZAG_DET_EMAIL   = W_LFA1-ZZAG_DET_EMAIL.
+            W_FINAL-ZZAG_GRP         = W_LFA1-ZZAG_GRP.
+            W_FINAL-ZZDEPART         = W_LFA1-ZZDEPART.
+            W_FINAL-ZZLAST_REV_DT    = W_LFA1-ZZLAST_REV_DT.
+
+          ENDIF.
+          """""""""""""
+          PERFORM FILL_BANK_DETAILS USING W_LFA1-LIFNR
+                            CHANGING W_FINAL.
+        ENDIF.
+
+        IF S_ERDAT IS INITIAL OR W_FINAL-ERDAT IN S_ERDAT.
+          IF S_PAN IS INITIAL OR W_FINAL-J_1IPANNO IN S_PAN.
+            IF P_STATUS IS INITIAL OR W_FINAL-STATUS = P_STATUS.
+              APPEND W_FINAL TO I_FINAL.
+            ENDIF.
+          ENDIF.
+        ENDIF.
+
+*        APPEND w_final TO i_final.
+
+*        "Added by Amar
+*        IF p_bukrs = '2100'.
+*          PERFORM fill_bank_details USING w_lfa1-lifnr
+*                                      CHANGING w_final.
+*
+*
+*          IF s_erdat IS INITIAL OR w_final-erdat IN s_erdat.
+*            IF s_pan IS INITIAL OR w_final-j_1ipanno IN s_pan.
+*              IF p_status IS INITIAL OR w_final-status = p_status.
+*                APPEND w_final TO i_final.
+*              ENDIF.
+*            ENDIF.
+*          ENDIF.
+*        ENDIF.
+
+**        APPEND w_final TO i_final.
+
+
+*        CLEAR  w_final.
+
+        CLEAR W_FINAL.
+      ENDIF.
+*       CLEAR w_lfa1.
+      """""""""""EOC by Aditi
+
+      IF P_DNLD <> 'X'.
+
+        IF P_BUKRS = '2100'.
+          W_FINAL-TITLE   = W_LFA1-ANRED.
+
+
+          READ TABLE I_T059U INTO W_T059U WITH KEY LAND1 = W_ADRC-COUNTRY
+                                                   WITHT = W_LFBW-WITHT.       "added by pramod on 14-08-2026
+          IF SY-SUBRC = 0.
+            W_FINAL-TEXT40 = W_T059U-TEXT40.
+          ENDIF.
+
+          READ TABLE I_T059ZT INTO W_T059ZT WITH KEY LAND1 = W_ADRC-COUNTRY
+                                                     WITHT = W_LFBW-WITHT           "added by pramod on 14-08-2026
+                                                     WT_WITHCD = W_LFBW-WT_WITHCD.
+          IF SY-SUBRC = 0.
+            W_FINAL-TEXT401 = W_T059ZT-TEXT40.
+          ENDIF.
+
+
+          READ TABLE I_FIWTIN_TAN_EXEM INTO W_FIWTIN_TAN_EXEM WITH KEY ACCNO = W_LFA1-LIFNR BUKRS = P_BUKRS.
+
+          IF SY-SUBRC = 0.
+            W_FINAL-SECCODE = W_FIWTIN_TAN_EXEM-SECCODE.
+            W_FINAL-WT_EXNR = W_FIWTIN_TAN_EXEM-WT_EXNR.
+            W_FINAL-WT_EXRT = W_FIWTIN_TAN_EXEM-WT_EXRT.
+            W_FINAL-WT_EXDF = W_FIWTIN_TAN_EXEM-WT_EXDF.
+            W_FINAL-WT_EXDT = W_FIWTIN_TAN_EXEM-WT_EXDT.
+            W_FINAL-WT_WTEXRS = W_FIWTIN_TAN_EXEM-WT_WTEXRS.
+            W_FINAL-WITHT = W_FIWTIN_TAN_EXEM-WITHT.
+            W_FINAL-WT_WITHCD = W_FIWTIN_TAN_EXEM-WT_WITHCD.
+            W_FINAL-FIWTIN_EXEM_THR = W_FIWTIN_TAN_EXEM-FIWTIN_EXEM_THR.
+            W_FINAL-WAERS = W_FIWTIN_TAN_EXEM-WAERS.
+          ENDIF.
+
+        ENDIF.
+        W_FINAL-KTOKK   = W_LFA1-KTOKK.
+        W_FINAL-LAND1   = W_LFA1-LAND1.
+        W_FINAL-REGIO   = W_LFA1-REGIO.
+        W_FINAL-REGIO_N = W_FINAL-BEZEI.
+        W_FINAL-VBUND   = W_LFA1-VBUND.
+        W_FINAL-STCD1   = W_LFA1-STCD1.
+        W_FINAL-STCD2   = W_LFA1-STCD2.
+        W_FINAL-STCD3   = W_LFA1-STCD3.
+        W_FINAL-STCD4   = W_LFA1-STCD4.
+        W_FINAL-STCD5   = W_LFA1-STCD5.
+        W_FINAL-BAHNS   = W_LFA1-BAHNS.
+        W_FINAL-KRAUS   = W_LFA1-KRAUS.
+        W_FINAL-STENR   = W_LFA1-STENR.
+        W_FINAL-LNRZA   = W_LFA1-LNRZA.
+
+        CLEAR W_ADRC.
+        READ TABLE I_ADRC INTO W_ADRC WITH KEY ADDRNUMBER = W_LFA1-ADRNR.
+        IF SY-SUBRC = 0.
+          W_FINAL-SORT1 = W_ADRC-SORT1.
+          W_FINAL-SORT2 = W_ADRC-SORT2.
+          CLEAR W_ADRCT.
+          READ TABLE I_ADRCT INTO W_ADRCT WITH KEY ADDRNUMBER = W_ADRC-ADDRNUMBER.
+          IF SY-SUBRC = 0.
+            W_FINAL-REMARK = W_ADRCT-REMARK.
+          ENDIF.
+          IF W_FINAL-TITLE IS INITIAL. "Added by aditi on 13.11.2024
+            CASE W_ADRC-TITLE.
+              WHEN '0001'.
+                W_FINAL-TITLE = 'Ms.'.
+              WHEN '0002'.
+                W_FINAL-TITLE = 'Mr.'.
+              WHEN '0003'.
+                W_FINAL-TITLE = 'Company'.
+              WHEN '0004'.
+                W_FINAL-TITLE = 'Mr. and Mrs.'.
+              WHEN OTHERS.
+            ENDCASE.
+          ENDIF.
+*        W_FINAL-TITLE    = W_ADRC-TITLE.
+          CLEAR W_ADR2.
+          READ TABLE I_ADR2 INTO W_ADR2 WITH KEY ADDRNUMBER = W_ADRC-ADDRNUMBER
+                                                 R3_USER = '3'.
+          IF SY-SUBRC EQ 0.
+            W_FINAL-TEL_MOB = W_ADR2-TEL_NUMBER.
+          ENDIF.
+        ENDIF.
+        CLEAR W_LFB1.
+        READ TABLE I_LFB1 INTO W_LFB1 WITH KEY LIFNR = W_LFA1-LIFNR.
+        IF SY-SUBRC = 0.
+          W_FINAL-AKONT = W_LFB1-AKONT.
+          CLEAR W_SKAT.
+          READ TABLE I_SKAT INTO W_SKAT WITH KEY SAKNR = W_LFB1-AKONT.
+          IF SY-SUBRC = 0.
+            W_FINAL-TXT50 = W_SKAT-TXT50.
+          ENDIF.
+          W_FINAL-ALTKN = W_LFB1-ALTKN.
+          W_FINAL-PERNR = W_LFB1-PERNR.
+          W_FINAL-GUZTE = W_LFB1-GUZTE.
+          W_FINAL-ZWELS = W_LFB1-ZWELS.
+          W_FINAL-ZAHLS = W_LFB1-ZAHLS.
+          W_FINAL-KVERM = W_LFB1-KVERM.
+        ENDIF.
+        CLEAR W_LFZA.
+        READ TABLE I_LFZA INTO W_LFZA WITH KEY LIFNR = W_LFA1-LIFNR.
+        IF SY-SUBRC = 0.
+          W_FINAL-EMPFK = W_LFZA-EMPFK.
+        ENDIF.
+
+**************      karan-FS 27.07.2020  *************
+        IF SY-MANDT EQ '120' OR SY-MANDT EQ '220' OR SY-MANDT EQ '300'  .
+          W_FINAL-ZZFSO            = W_LFA1-ZZFSO .
+          W_FINAL-ZZFOSP_ACT       = W_LFA1-ZZFOSP_ACT.
+          W_FINAL-ZZFOSP_STAT      = W_LFA1-ZZFOSP_STAT.
+          IF W_LFA1-ZZFOSP_STAT1 EQ '1'.
+            W_FINAL-ZZFOSP_STAT1 = 'Out of Bussiness'.
+          ELSEIF  W_LFA1-ZZFOSP_STAT1 EQ '2'.
+            W_FINAL-ZZFOSP_STAT1 = 'Mutual Consent'.
+          ENDIF.
+*      w_final-ZZFOSP_STAT1     = w_lfa1-ZZFOSP_STAT1.
+          W_FINAL-ZZAG_ST_DT       = W_LFA1-ZZAG_ST_DT .
+          W_FINAL-ZZAG_EN_DT       = W_LFA1-ZZAG_EN_DT.
+          W_FINAL-ZZCOM_SUM        = W_LFA1-ZZCOM_SUM.
+          W_FINAL-ZZAG_DET_NAME    = W_LFA1-ZZAG_DET_NAME.
+          W_FINAL-ZZAG_DET_EMAIL   = W_LFA1-ZZAG_DET_EMAIL.
+          W_FINAL-ZZAG_GRP         = W_LFA1-ZZAG_GRP.
+          W_FINAL-ZZDEPART         = W_LFA1-ZZDEPART.
+          W_FINAL-ZZLAST_REV_DT    = W_LFA1-ZZLAST_REV_DT.
+
+        ENDIF.
+******************************************************
+
+        "added by vijay 19.01.22
+        W_FINAL-ZZPA_AD = W_LFA1-ZZPA_AD.
+        W_FINAL-ZZPER   = W_LFA1-ZZPER.
+
+        "added byb vijay 17/2/22
+        W_FINAL-SERVICE    = W_LFA1-SERVICE.
+        W_FINAL-DEPARTMENT = W_LFA1-DEPARTMENT.
+        "
+        "Added by Vijay 28/9/22
+
+        IF P_BUKRS = '1200'.
+          W_FINAL-J_1KFREPRE  = W_LFA1-J_1KFREPRE.
+          W_FINAL-J_1KFTBUS   = W_LFA1-J_1KFTBUS.
+          W_FINAL-J_1KFTIND   = W_LFA1-J_1KFTIND.
+        ENDIF.
+
+
+
+        """"""""
+
+        "Added by Amar
+        IF P_BUKRS = '2100'.
+          PERFORM FILL_BANK_DETAILS USING W_LFA1-LIFNR
+                                      CHANGING W_FINAL.
+
+
+          IF S_ERDAT IS INITIAL OR W_FINAL-ERDAT IN S_ERDAT.
+            IF S_PAN IS INITIAL OR W_FINAL-J_1IPANNO IN S_PAN.
+              IF P_STATUS IS INITIAL OR W_FINAL-STATUS = P_STATUS.
+                APPEND W_FINAL TO I_FINAL.
+              ENDIF.
+            ENDIF.
+          ENDIF.
+        ENDIF.
+
+**        APPEND w_final TO i_final.
+
+
+        CLEAR  W_FINAL.
+      ENDIF.
+
+      CLEAR W_LFA1.
+      "*********************************************************
+
+    ELSE.
+
+
+*      IF p_dnld = 'X'.
+*        APPEND w_final TO i_final.
+*        CLEAR w_final.
+*      ENDIF.
+*      IF p_dnld <> 'X'.
+
+      W_FINAL-KTOKK   = W_LFA1-KTOKK.
+      W_FINAL-LAND1   = W_LFA1-LAND1.
+      W_FINAL-REGIO   = W_LFA1-REGIO.
+      W_FINAL-REGIO_N = W_FINAL-BEZEI.
+      W_FINAL-VBUND   = W_LFA1-VBUND.
+      W_FINAL-STCD1   = W_LFA1-STCD1.
+      W_FINAL-STCD2   = W_LFA1-STCD2.
+      W_FINAL-STCD3   = W_LFA1-STCD3.
+      W_FINAL-STCD4   = W_LFA1-STCD4.
+      W_FINAL-STCD5   = W_LFA1-STCD5.
+      W_FINAL-BAHNS   = W_LFA1-BAHNS.
+      W_FINAL-KRAUS   = W_LFA1-KRAUS.
+      W_FINAL-STENR   = W_LFA1-STENR.
+      W_FINAL-LNRZA   = W_LFA1-LNRZA.
+
+
+      CLEAR W_ADRC.
+      READ TABLE I_ADRC INTO W_ADRC WITH KEY ADDRNUMBER = W_LFA1-ADRNR.
+      IF SY-SUBRC = 0.
+        W_FINAL-SORT1 = W_ADRC-SORT1.
+        W_FINAL-SORT2 = W_ADRC-SORT2.
+        CLEAR W_ADRCT.
+        READ TABLE I_ADRCT INTO W_ADRCT WITH KEY ADDRNUMBER = W_ADRC-ADDRNUMBER.
+        IF SY-SUBRC = 0.
+          W_FINAL-REMARK = W_ADRCT-REMARK.
+        ENDIF.
+        CASE W_ADRC-TITLE.
+          WHEN '0001'.
+            W_FINAL-TITLE = 'Ms.'.
+          WHEN '0002'.
+            W_FINAL-TITLE = 'Mr.'.
+          WHEN '0003'.
+            W_FINAL-TITLE = 'Company'.
+          WHEN '0004'.
+            W_FINAL-TITLE = 'Mr. and Mrs.'.
+          WHEN OTHERS.
+        ENDCASE.
+*        W_FINAL-TITLE    = W_ADRC-TITLE.
+        CLEAR W_ADR2.
+        READ TABLE I_ADR2 INTO W_ADR2 WITH KEY ADDRNUMBER = W_ADRC-ADDRNUMBER
+                                               R3_USER = '3'.
+        IF SY-SUBRC EQ 0.
+          W_FINAL-TEL_MOB = W_ADR2-TEL_NUMBER.
+        ENDIF.
+      ENDIF.
+      CLEAR W_LFB1.
+      READ TABLE I_LFB1 INTO W_LFB1 WITH KEY LIFNR = W_LFA1-LIFNR.
+      IF SY-SUBRC = 0.
+        W_FINAL-AKONT = W_LFB1-AKONT.
+        CLEAR W_SKAT.
+        READ TABLE I_SKAT INTO W_SKAT WITH KEY SAKNR = W_LFB1-AKONT.
+        IF SY-SUBRC = 0.
+          W_FINAL-TXT50 = W_SKAT-TXT50.
+        ENDIF.
+        W_FINAL-ALTKN = W_LFB1-ALTKN.
+        W_FINAL-PERNR = W_LFB1-PERNR.
+        W_FINAL-GUZTE = W_LFB1-GUZTE.
+        W_FINAL-ZWELS = W_LFB1-ZWELS.
+        W_FINAL-ZAHLS = W_LFB1-ZAHLS.
+        W_FINAL-KVERM = W_LFB1-KVERM.
+      ENDIF.
+      CLEAR W_LFZA.
+      READ TABLE I_LFZA INTO W_LFZA WITH KEY LIFNR = W_LFA1-LIFNR.
+      IF SY-SUBRC = 0.
+        W_FINAL-EMPFK = W_LFZA-EMPFK.
+      ENDIF.
+
+**************      karan-FS 27.07.2020  *************
+      IF SY-MANDT EQ '120' OR SY-MANDT EQ '220' OR SY-MANDT EQ '300'  .
+        W_FINAL-ZZFSO            = W_LFA1-ZZFSO .
+        W_FINAL-ZZFOSP_ACT       = W_LFA1-ZZFOSP_ACT.
+        W_FINAL-ZZFOSP_STAT      = W_LFA1-ZZFOSP_STAT.
+        IF W_LFA1-ZZFOSP_STAT1 EQ '1'.
+          W_FINAL-ZZFOSP_STAT1 = 'Out of Bussiness'.
+        ELSEIF  W_LFA1-ZZFOSP_STAT1 EQ '2'.
+          W_FINAL-ZZFOSP_STAT1 = 'Mutual Consent'.
+        ENDIF.
+*      w_final-ZZFOSP_STAT1     = w_lfa1-ZZFOSP_STAT1.
+        W_FINAL-ZZAG_ST_DT       = W_LFA1-ZZAG_ST_DT .
+        W_FINAL-ZZAG_EN_DT       = W_LFA1-ZZAG_EN_DT.
+        W_FINAL-ZZCOM_SUM        = W_LFA1-ZZCOM_SUM.
+        W_FINAL-ZZAG_DET_NAME    = W_LFA1-ZZAG_DET_NAME.
+        W_FINAL-ZZAG_DET_EMAIL   = W_LFA1-ZZAG_DET_EMAIL.
+        W_FINAL-ZZAG_GRP         = W_LFA1-ZZAG_GRP.
+        W_FINAL-ZZDEPART         = W_LFA1-ZZDEPART.
+        W_FINAL-ZZLAST_REV_DT    = W_LFA1-ZZLAST_REV_DT.
+
+      ENDIF.
+******************************************************
+
+      "added by vijay 19.01.22
+      W_FINAL-ZZPA_AD = W_LFA1-ZZPA_AD.
+      W_FINAL-ZZPER   = W_LFA1-ZZPER.
+
+      "added byb vijay 17/2/22
+      W_FINAL-SERVICE    = W_LFA1-SERVICE.
+      W_FINAL-DEPARTMENT = W_LFA1-DEPARTMENT.
+      "
+      "Added by Vijay 28/9/22
+      IF P_BUKRS = '1200'.
+        W_FINAL-J_1KFREPRE  = W_LFA1-J_1KFREPRE.
+        W_FINAL-J_1KFTBUS   = W_LFA1-J_1KFTBUS.
+        W_FINAL-J_1KFTIND   = W_LFA1-J_1KFTIND.
+      ENDIF.
+
+
+****Added by prashant.
+
+      IF P_BUKRS <> '1200'.
+
+        LOOP AT I_ZER_ANCORA_DSA INTO W_ZER_ANCORA_DSA WHERE  VENDOR_CODE = W_LFA1-LIFNR.
+
+          W_FINAL-STCD3   = W_ZER_ANCORA_DSA-GST_NUMBER.
+          W_FINAL-LIFNR   = W_ZER_ANCORA_DSA-VENDOR_CODE.
+          W_FINAL-STR_SUPPL1 = W_ZER_ANCORA_DSA-ADDRESS1.
+          W_FINAL-STR_SUPPL2 = W_ZER_ANCORA_DSA-ADDRESS2.
+          W_FINAL-STREET = W_ZER_ANCORA_DSA-ADDRESS3.
+          W_FINAL-BEZEI = W_ZER_ANCORA_DSA-CITY.
+          W_FINAL-POST_CODE1 = W_ZER_ANCORA_DSA-PINCODE.
+          W_FINAL-CITY1 =  W_ZER_ANCORA_DSA-CITY.
+          W_FINAL-REGIO = W_ZER_ANCORA_DSA-SAP_REGIO.
+          W_FINAL-REGIO_N = W_ZER_ANCORA_DSA-STATE_NAME.
+
+          IF S_ERDAT IS INITIAL OR W_FINAL-ERDAT IN S_ERDAT.
+            IF S_PAN IS INITIAL OR W_FINAL-J_1IPANNO IN S_PAN.
+              IF P_STATUS IS INITIAL OR W_FINAL-STATUS = P_STATUS.
+                APPEND W_FINAL TO I_FINAL.
+              ENDIF.
+            ENDIF.
+          ENDIF.
+
+*          APPEND w_final TO i_final.
+
+
+          LV_VEN1 = ABAP_TRUE.
+        ENDLOOP.
+
+        IF LV_VEN1 = ' '.
+          IF S_ERDAT IS INITIAL OR W_FINAL-ERDAT IN S_ERDAT.
+            IF S_PAN IS INITIAL OR W_FINAL-J_1IPANNO IN S_PAN.
+              IF P_STATUS IS INITIAL OR W_FINAL-STATUS = P_STATUS.
+                APPEND W_FINAL TO I_FINAL.
+              ENDIF.
+            ENDIF.
+          ENDIF.
+*          APPEND w_final TO i_final.
+        ENDIF.
+        CLEAR LV_VEN1.
+
+      ELSEIF P_BUKRS = '1200'.
+
+
+        GST_LEN = STRLEN( W_FINAL-STCD3  ).
+        IF GST_LEN LT 15.
+
+        ELSEIF  GST_LEN GT 15 .
+          LV_INVGST = ABAP_TRUE.
+        ENDIF.
+
+        IF W_FINAL-STCD3+0(2) CN C_NUMERIC OR W_FINAL-STCD3+0(2) = 00 .
+          LV_INVGST = ABAP_TRUE.
+        ELSE.
+        ENDIF.
+
+        IF W_FINAL-STCD3+2(5) CA C_NUMERIC .
+          LV_INVGST = ABAP_TRUE.
+        ELSE.
+*          MESSAGE E114(ZFI_MESSAGES) WITH I_KNA1-STCD3 .
+        ENDIF.
+
+        IF W_FINAL-STCD3+2(5) CN C_NUM_SPL .
+        ELSE.
+          LV_INVGST = ABAP_TRUE.
+        ENDIF.
+
+        IF W_FINAL-STCD3+7(4) CN C_NUMERIC  .
+          LV_INVGST = ABAP_TRUE.
+        ELSE.
+        ENDIF.
+
+        IF W_FINAL-STCD3+11(1) CA C_NUMERIC  .
+          LV_INVGST = ABAP_TRUE.
+        ELSE.
+        ENDIF.
+
+
+
+
+        IF LV_INVGST IS NOT INITIAL.
+          W_FINAL-GST_CLAS = 'Not Registered'.
+
+        ELSE.
+          W_FINAL-GST_CLAS = 'Registered'.
+
+        ENDIF.
+
+        IF S_ERDAT IS INITIAL OR W_FINAL-ERDAT IN S_ERDAT.
+          IF S_PAN IS INITIAL OR W_FINAL-J_1IPANNO IN S_PAN.
+            IF P_STATUS IS INITIAL OR W_FINAL-STATUS = P_STATUS.
+              APPEND W_FINAL TO I_FINAL.
+            ENDIF.
+          ENDIF.
+        ENDIF.
+
+*        APPEND w_final TO i_final.
+        CLEAR: W_FINAL.
+
+      ENDIF.
+      "    CLEAR  W_FINAL.
+*      ENDIF.
+      " CLEAR W_LFA1.
+
+    ENDIF.
+    CLEAR LV_INVGST.
+  ENDLOOP.
+  CLEAR  W_FINAL.
+*  CLEAR w_lfa1.
+*  ENDLOOP.
+
+  DELETE I_FINAL WHERE AKONT IS INITIAL.
+
+***************** Logic with a loop to fill the six columns : Amar ************
+
+**  DATA: lv_index TYPE i.
+**
+**  CLEAR: w_final-bankn1, w_final-bankn2, w_final-bankn3,
+**         w_final-bankn4, w_final-bankn5.
+**
+**  lv_index = 1.
+**  LOOP AT i_lfbk INTO w_lfbk WHERE lifnr = w_lfa1-lifnr.
+**  LOOP AT i_lfbk INTO w_lfbk." WHERE
+**    check w_lfbk-lifnr IN s_vendor.
+**  LOOP AT i_lfbk INTO w_lfbk .
+**    READ TABLE i_final INTO w_final WITH KEY lifnr = w_lfbk-lifnr.
+**    CASE lv_index.
+**      WHEN 1.
+**        w_final-bankn1 = w_lfbk-bankn.
+**        w_final-bankl1 = w_lfbk-bankl.
+**        w_final-koinh1  = w_lfbk-koinh.
+**      WHEN 2.
+**        w_final-bankn2 = w_lfbk-bankn.
+**        w_final-bankl2 = w_lfbk-bankl.
+**        w_final-koinh2  = w_lfbk-koinh.
+**      WHEN 3.
+**        w_final-bankn3 = w_lfbk-bankn.
+**        w_final-bankl3 = w_lfbk-bankl.
+**        w_final-koinh3  = w_lfbk-koinh.
+**      WHEN 4.
+**        w_final-bankn4 = w_lfbk-bankn.
+**        w_final-bankl4 = w_lfbk-bankl.
+**        w_final-koinh4  = w_lfbk-koinh.
+**      WHEN 5.
+**        w_final-bankn5 = w_lfbk-bankn.
+**        w_final-bankl5 = w_lfbk-bankl.
+**        w_final-koinh5  = w_lfbk-koinh.
+**    ENDCASE.
+**    lv_index = lv_index + 1.
+**    IF lv_index > 6.
+**      EXIT. " stop after 6 accounts
+**    ENDIF.
+**    MODIFY i_final FROM w_final INDEX sy-tabix.
+**   move-CORRESPONDING w_final TO i_final.
+**   modify i_final FROM w_final.
+**    MODIFY i_final FROM w_final TRANSPORTING bankn1 bankl1 koinh1
+**                                      bankn2 bankl2 koinh2
+**                                      bankn3 bankl3 koinh3
+**                                      bankn4 bankl4 koinh4
+**                                      bankn5 bankl5 koinh5
+**                                      WHERE lifnr in s_vendor.
+**
+**  ENDLOOP.
+*  MODIFY i_final FROM w_final.
+* End of logic for six columns
+
+
+ENDFORM.                    " PROCESS_DATA
+
+FORM FILL_BANK_DETAILS
+  USING    IV_LIFNR TYPE LIFNR
+  CHANGING CS_FINAL TYPE TY_FINAL.
+
+  DATA: LV_INDEX TYPE I VALUE 0,
+        LS_LFBK  TYPE LFBK.
+
+  CLEAR:
+    CS_FINAL-BANKN, CS_FINAL-BANKL, CS_FINAL-KOINH,
+    CS_FINAL-BANKN1, CS_FINAL-BANKN2, CS_FINAL-BANKN3,
+    CS_FINAL-BANKN4, CS_FINAL-BANKN5,
+    CS_FINAL-BANKL1, CS_FINAL-BANKL2, CS_FINAL-BANKL3,
+    CS_FINAL-BANKL4, CS_FINAL-BANKL5,
+    CS_FINAL-KOINH1, CS_FINAL-KOINH2, CS_FINAL-KOINH3,
+    CS_FINAL-KOINH4, CS_FINAL-KOINH5,
+    CS_FINAL-BANKA1, CS_FINAL-BANKA2, CS_FINAL-BANKA3,
+    CS_FINAL-BANKA4, CS_FINAL-BANKA5.
+
+
+  IF P_BUKRS = '2100'.
+
+    LOOP AT I_LFBK INTO LS_LFBK
+          WHERE LIFNR   = IV_LIFNR.
+
+      LV_INDEX = LV_INDEX + 1.
+
+      CASE LS_LFBK-BVTYP.
+
+        WHEN 01 OR 0001 OR 1 OR SPACE.
+          CS_FINAL-BANKN = LS_LFBK-BANKN.
+          CS_FINAL-BANKL = LS_LFBK-BANKL.
+          CS_FINAL-KOINH = LS_LFBK-KOINH.
+          W_FINAL-BVTYP  = LS_LFBK-BVTYP.
+
+          READ TABLE I_BNKA INTO W_BNKA WITH KEY BANKS = LS_LFBK-BANKS
+                                               BANKL = LS_LFBK-BANKL.
+          IF SY-SUBRC = 0.
+            W_FINAL-BANKA = W_BNKA-BANKA.
+          ENDIF.
+
+        WHEN 02 OR 0002 OR 2.
+          CS_FINAL-BANKN1 = LS_LFBK-BANKN.
+          CS_FINAL-BANKL1 = LS_LFBK-BANKL.
+          CS_FINAL-KOINH1 = LS_LFBK-KOINH.
+          W_FINAL-BVTYP1 = LS_LFBK-BVTYP.
+
+          READ TABLE I_BNKA INTO W_BNKA WITH KEY BANKS = LS_LFBK-BANKS
+                                               BANKL = LS_LFBK-BANKL.
+          IF SY-SUBRC = 0.
+            W_FINAL-BANKA1 = W_BNKA-BANKA.
+          ENDIF.
+
+        WHEN 03 OR 0003 OR 3.
+          CS_FINAL-BANKN2 = LS_LFBK-BANKN.
+          CS_FINAL-BANKL2 = LS_LFBK-BANKL.
+          CS_FINAL-KOINH2 = LS_LFBK-KOINH.
+          W_FINAL-BVTYP2 = LS_LFBK-BVTYP.
+
+          READ TABLE I_BNKA INTO W_BNKA WITH KEY BANKS = LS_LFBK-BANKS
+                                               BANKL = LS_LFBK-BANKL.
+          IF SY-SUBRC = 0.
+            W_FINAL-BANKA2 = W_BNKA-BANKA.
+          ENDIF.
+
+        WHEN 04 OR 0004 OR 4.
+          CS_FINAL-BANKN3 = LS_LFBK-BANKN.
+          CS_FINAL-BANKL3 = LS_LFBK-BANKL.
+          CS_FINAL-KOINH3 = LS_LFBK-KOINH.
+          W_FINAL-BVTYP3 = LS_LFBK-BVTYP.
+
+          READ TABLE I_BNKA INTO W_BNKA WITH KEY BANKS = LS_LFBK-BANKS
+                                               BANKL = LS_LFBK-BANKL.
+          IF SY-SUBRC = 0.
+            W_FINAL-BANKA3 = W_BNKA-BANKA.
+          ENDIF.
+
+        WHEN 05 OR 0005 OR 5.
+          CS_FINAL-BANKN4 = LS_LFBK-BANKN.
+          CS_FINAL-BANKL4 = LS_LFBK-BANKL.
+          CS_FINAL-KOINH4 = LS_LFBK-KOINH.
+          W_FINAL-BVTYP4 = LS_LFBK-BVTYP.
+
+          READ TABLE I_BNKA INTO W_BNKA WITH KEY BANKS = LS_LFBK-BANKS
+                                               BANKL = LS_LFBK-BANKL.
+          IF SY-SUBRC = 0.
+            W_FINAL-BANKA4 = W_BNKA-BANKA.
+          ENDIF.
+
+        WHEN 06 OR 0006 OR 6.
+          CS_FINAL-BANKN5 = LS_LFBK-BANKN.
+          CS_FINAL-BANKL5 = LS_LFBK-BANKL.
+          CS_FINAL-KOINH5 = LS_LFBK-KOINH.
+          W_FINAL-BVTYP5 = LS_LFBK-BVTYP.
+
+          READ TABLE I_BNKA INTO W_BNKA WITH KEY BANKS = LS_LFBK-BANKS
+                                               BANKL = LS_LFBK-BANKL.
+          IF SY-SUBRC = 0.
+            W_FINAL-BANKA5 = W_BNKA-BANKA.
+          ENDIF.
+
+        WHEN OTHERS.
+          CLEAR W_FINAL-BVTYP.
+      ENDCASE.
+
+    ENDLOOP.
+
+  ENDIF.
+
+ENDFORM.
+
+" EXCEL_DOWNLOAD
+*&---------------------------------------------------------------------*
+*&      Form  SHOW_ALV
+*&---------------------------------------------------------------------*
+FORM SHOW_ALV.
+  DATA: W_LAYOUT TYPE SLIS_LAYOUT_ALV,
+        C_HEADER TYPE CHAR1 VALUE 'H',
+        C_ITEM   TYPE CHAR1 VALUE 'S'.
+  PERFORM BLD_EVTS.
+*  PERFORM prepare_fact.
+  CLEAR W_LAYOUT.
+  W_LAYOUT-COLWIDTH_OPTIMIZE = 'X'.
+  W_LAYOUT-ZEBRA = 'X'.
+  CALL FUNCTION 'REUSE_ALV_GRID_DISPLAY'
+    EXPORTING
+      I_CALLBACK_PROGRAM = SY-REPID
+      IS_LAYOUT          = W_LAYOUT
+      IT_FIELDCAT        = I_FCAT[]
+      I_DEFAULT          = 'X'
+      I_SAVE             = 'A'
+      IT_EVENTS          = I_EVTS[]
+    TABLES
+      T_OUTTAB           = I_FINAL[].
+ENDFORM.                    " SHOW_ALV
+*&---------------------------------------------------------------------*
+*&      Form  PREPARE_FACT
+*&---------------------------------------------------------------------*
+FORM PREPARE_FACT.
+  DATA: W_FCAT LIKE LINE OF I_FCAT,
+        V_CNT  TYPE I.
+  CLEAR V_CNT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'BUKRS'.
+  W_FCAT-SELTEXT_L = 'Company Code'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR  W_FCAT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'KTOKK'.
+  W_FCAT-SELTEXT_L = 'Account Group'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR  W_FCAT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'TITLE'.
+  W_FCAT-SELTEXT_L = 'Title'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR  W_FCAT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+*  **  SOC for SP-389
+  W_FCAT-REF_TABNAME = 'LFA1'.
+  W_FCAT-INTLEN = '10'.
+  W_FCAT-OUTPUTLEN = '10'.
+
+**  EOC for SP-389
+  W_FCAT-FIELDNAME = 'LIFNR'.
+  W_FCAT-SELTEXT_L = 'Vendor No'.
+
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR  W_FCAT.
+
+******* START OF CHANGE BY BALAJI ************
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'KOINH'.
+  W_FCAT-SELTEXT_L = 'Account Holder'.
+  W_FCAT-REF_TABNAME   = 'LFBK'.
+  W_FCAT-REF_FIELDNAME   = 'KOINH'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR: W_FCAT, V_CNT.
+
+******** END OF CHANGE BY BALAJI ************
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'NAME'.
+  W_FCAT-SELTEXT_L = 'Vendor Name'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  W_FCAT-REF_TABNAME   = 'LFA1'.
+  W_FCAT-REF_FIELDNAME   = 'NAME1'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR  W_FCAT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'STR_SUPPL1'.
+  W_FCAT-SELTEXT_L = 'ADDRESS1'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR  W_FCAT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'STR_SUPPL2'.
+  W_FCAT-SELTEXT_L = 'ADDRESS2'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR  W_FCAT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'STREET'.
+  W_FCAT-SELTEXT_L = 'ADDRESS3'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR  W_FCAT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'CITY1'.
+  W_FCAT-SELTEXT_L = 'ADDRESS4'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR  W_FCAT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'BEZEI'.
+  W_FCAT-SELTEXT_L = 'ADDRESS5'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR  W_FCAT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'POST_CODE1'.
+  W_FCAT-SELTEXT_L = 'ADDRESS6'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR  W_FCAT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'SMTP_ADDR'.
+*  w_fcat-seltext_l = 'E-Mail ID'.  "AEDK928998
+  W_FCAT-SELTEXT_L = 'E-Mail ID 1'.                         "AEDK928998
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR  W_FCAT.
+
+* { Begin of addition: AEDK928998
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'SMTP_ADDR1'.
+  W_FCAT-SELTEXT_L = 'E-Mail ID 2'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR  W_FCAT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'SMTP_ADDR2'.
+  W_FCAT-SELTEXT_L = 'E-Mail ID 3'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR  W_FCAT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'SMTP_ADDR3'.
+  W_FCAT-SELTEXT_L = 'E-Mail ID 4'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR  W_FCAT.
+* } End of addition: AEDK928998
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'TEL_NUMBER'.
+  W_FCAT-SELTEXT_L = 'Telephone Number'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR  W_FCAT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'BANKA'.
+  W_FCAT-SELTEXT_L = 'Bank Name'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR  W_FCAT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'BANKN'.
+  W_FCAT-SELTEXT_L = 'Bank Account Number'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR  W_FCAT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'J_1IPANNO'.
+  W_FCAT-SELTEXT_L = 'PAN Number'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR  W_FCAT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'J_1ISERN'.
+  W_FCAT-SELTEXT_L = 'Service Tax Reg. No'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR  W_FCAT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'J_1ILSTNO'.
+  W_FCAT-SELTEXT_L = 'LBT No.'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR  W_FCAT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'J_1ICSTNO'.
+  W_FCAT-SELTEXT_L = 'WCT No'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR  W_FCAT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'ZWELS'.
+  W_FCAT-SELTEXT_L = 'Mode of Payment'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR  W_FCAT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'STATUS'.
+  W_FCAT-SELTEXT_L = 'STATUS'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR  W_FCAT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'LAND1'.
+  W_FCAT-SELTEXT_L = 'Country'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR  W_FCAT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'REGIO'.
+  W_FCAT-SELTEXT_L = 'Region Code'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR  W_FCAT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'REGIO_N'.
+  W_FCAT-SELTEXT_L = 'Region Name'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR  W_FCAT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'TEL_MOB'.
+  W_FCAT-SELTEXT_L = 'Mobile Phone'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR  W_FCAT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'REMARK'.
+  W_FCAT-SELTEXT_L = 'Comments'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR  W_FCAT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'SORT1'.
+  W_FCAT-SELTEXT_L = 'Search Term1'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR  W_FCAT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'SORT2'.
+  W_FCAT-SELTEXT_L = 'Search Term2'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR  W_FCAT.
+
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'VBUND'.
+  W_FCAT-SELTEXT_L = 'Trading Partner'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR  W_FCAT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'STCD1'.
+  W_FCAT-SELTEXT_L = 'TAX Number1'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR  W_FCAT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'STCD2'.
+  W_FCAT-SELTEXT_L = 'TAX Number2'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR  W_FCAT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'STCD3'.
+  W_FCAT-SELTEXT_L = 'TAX Number3'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR  W_FCAT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'STCD4'.
+  W_FCAT-SELTEXT_L = 'TAX Number 4'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR  W_FCAT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'STENR'.
+  W_FCAT-SELTEXT_L = 'TAX Number'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR  W_FCAT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'LNRZA'.
+  W_FCAT-SELTEXT_L = 'Alternative Payee No'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR  W_FCAT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'AKONT'.
+  W_FCAT-SELTEXT_L = 'Reconciliation Account'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR  W_FCAT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'TXT50'.
+  W_FCAT-SELTEXT_L = 'Reconciliation Account GL Description'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR  W_FCAT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'ALTKN'.
+  W_FCAT-SELTEXT_L = 'Previous Account No'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR  W_FCAT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'PERNR'.
+  W_FCAT-SELTEXT_L = 'Personnel Number'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR  W_FCAT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'GUZTE'.
+  W_FCAT-SELTEXT_L = 'Payment Terms'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR  W_FCAT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'ZAHLS'.
+  W_FCAT-SELTEXT_L = 'Payment Block'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR  W_FCAT.
+
+  IF SY-MANDT = '120' OR SY-MANDT = '300'.    "added for SP-389
+    V_CNT = V_CNT + 1.
+    W_FCAT-COL_POS   = V_CNT.
+    W_FCAT-FIELDNAME = 'SPERQ'.
+    W_FCAT-SELTEXT_M = 'Function Block'.
+    W_FCAT-SELTEXT_S = 'Function Block'.
+    W_FCAT-SELTEXT_L = 'Function Block'.
+    W_FCAT-TABNAME   = 'I_FINAL'.
+    W_FCAT-REF_TABNAME   = 'TQ04S'.
+    W_FCAT-REF_FIELDNAME   = 'KURZTEXT'.
+    APPEND W_FCAT TO I_FCAT.
+    CLEAR  W_FCAT.
+  ENDIF.
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'EMPFK'.
+  W_FCAT-SELTEXT_L = 'Alternative Payee'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'INV_WITHT'.
+  W_FCAT-SELTEXT_L = 'Inv WHT Type'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'INV_WT_WITHCD'.
+  W_FCAT-SELTEXT_L = 'Inv WHT Code'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'INV_WT_SUBJCT'.
+  W_FCAT-SELTEXT_L = 'Inv Liable'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'INV_WT_RECTYP'.
+  W_FCAT-SELTEXT_L = 'Inv Rec Type'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'PAY_WITHT'.
+  W_FCAT-SELTEXT_L = 'Pay WHT Type'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'PAY_WT_WITHCD'.
+  W_FCAT-SELTEXT_L = 'Pay WHT Code'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'PAY_WT_SUBJCT'.
+  W_FCAT-SELTEXT_L = 'Pay Liable'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'PAY_WT_RECTYP'.
+  W_FCAT-SELTEXT_L = 'Pay Rec Type'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'FRGRP'.
+  W_FCAT-SELTEXT_L = 'Release Group'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR: W_FCAT, V_CNT.
+
+**SP-389 commented to avoid TR Conflict
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+*  *  **  SOC for SP-389
+  W_FCAT-REF_TABNAME = 'LFA1'.
+  W_FCAT-INTLEN = '10'.
+  W_FCAT-OUTPUTLEN = '10'.
+
+**  EOC for SP-389
+  W_FCAT-FIELDNAME = 'MAIN_CODE'.
+  W_FCAT-SELTEXT_L = 'MAIN CODE'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR: W_FCAT, V_CNT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'MAIN_CHILD'.
+  W_FCAT-SELTEXT_L = 'MAIN_CHILD'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR: W_FCAT, V_CNT.
+
+**  SP-389 EOC to avoid TR Conflict
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'GST_CLAS'.
+  W_FCAT-SELTEXT_L = 'GST Ven Classification'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR: W_FCAT, V_CNT.
+
+
+****** START OF CHNAGE BY BALAJI **********
+
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'VEN_CLASS'.
+  W_FCAT-SELTEXT_L = 'GST Details'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR: W_FCAT, V_CNT.
+
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'BANKS'.
+  W_FCAT-SELTEXT_L = 'Country key'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR: W_FCAT, V_CNT.
+
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'BANKL'.
+  W_FCAT-SELTEXT_L = 'Bank key'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR: W_FCAT, V_CNT.
+
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'WITHT1'.
+  W_FCAT-SELTEXT_L = 'WHT TYPE 1 '.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR: W_FCAT, V_CNT.
+
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'WT_WITHCD1'.
+  W_FCAT-SELTEXT_L = 'WHT Code1'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR: W_FCAT, V_CNT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'WITHT2'.
+  W_FCAT-SELTEXT_L = 'WHT TYPE 2 '.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR: W_FCAT, V_CNT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'WT_WITHCD2'.
+  W_FCAT-SELTEXT_L = 'WHT Code2'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR: W_FCAT, V_CNT.
+
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'ERDAT'.
+  W_FCAT-SELTEXT_L = 'Vendor Code Creation Date'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR: W_FCAT, V_CNT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'IND_KEY'.
+  W_FCAT-SELTEXT_L = 'Industry Key'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR: W_FCAT, V_CNT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'MIN_IND'.
+  W_FCAT-SELTEXT_L = 'Minority Indicator'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR: W_FCAT, V_CNT.
+
+  V_CNT = V_CNT + 1.
+  W_FCAT-COL_POS   = V_CNT.
+  W_FCAT-FIELDNAME = 'ERNAM'.
+  W_FCAT-SELTEXT_L = 'Vendor Code Creation ID'.
+  W_FCAT-TABNAME   = 'I_FINAL'.
+  APPEND W_FCAT TO I_FCAT.
+  CLEAR: W_FCAT, V_CNT.
+
+
+  "***** END OF CHNAGE BY BALAJI **********
+
+
+* Field catalog for adding six bank account field - change by Amar *
+
+  DATA: WA_FCAT TYPE SLIS_FIELDCAT_ALV.
+
+  IF P_BUKRS = '2100'.
+
+    CLEAR WA_FCAT.
+    WA_FCAT-FIELDNAME = 'BANKN1'.
+    WA_FCAT-SELTEXT_M = 'Bank Account 1'.
+    WA_FCAT-SELTEXT_L = 'Bank Account 1'.
+    WA_FCAT-COL_POS   = 20.   " adjust column position
+    APPEND WA_FCAT TO I_FCAT.
+
+    CLEAR WA_FCAT.
+    WA_FCAT-FIELDNAME = 'BANKN2'.
+    WA_FCAT-SELTEXT_M = 'Bank Account 2'.
+    WA_FCAT-SELTEXT_L = 'Bank Account 2'.
+    WA_FCAT-COL_POS   = 21.
+    APPEND WA_FCAT TO I_FCAT.
+
+    CLEAR WA_FCAT.
+    WA_FCAT-FIELDNAME = 'BANKN3'.
+    WA_FCAT-SELTEXT_M = 'Bank Account 3'.
+    WA_FCAT-SELTEXT_L = 'Bank Account 3'.
+    WA_FCAT-COL_POS   = 22.
+    APPEND WA_FCAT TO I_FCAT.
+
+    CLEAR WA_FCAT.
+    WA_FCAT-FIELDNAME = 'BANKN4'.
+    WA_FCAT-SELTEXT_M = 'Bank Account 4'.
+    WA_FCAT-SELTEXT_L = 'Bank Account 4'.
+    WA_FCAT-COL_POS   = 23.
+    APPEND WA_FCAT TO I_FCAT.
+
+    CLEAR WA_FCAT.
+    WA_FCAT-FIELDNAME = 'BANKN5'.
+    WA_FCAT-SELTEXT_M = 'Bank Account 5'.
+    WA_FCAT-SELTEXT_L = 'Bank Account 5'.
+    WA_FCAT-COL_POS   = 24.
+    APPEND WA_FCAT TO I_FCAT.
+
+*  *********************************************
+
+    CLEAR WA_FCAT.
+    WA_FCAT-FIELDNAME = 'BANKL1'.
+    WA_FCAT-SELTEXT_M = 'Bank Key 1'.
+    WA_FCAT-SELTEXT_L = 'Bank Key 1'.
+    WA_FCAT-COL_POS   = 25.   " adjust column position
+    APPEND WA_FCAT TO I_FCAT.
+
+    CLEAR WA_FCAT.
+    WA_FCAT-FIELDNAME = 'BANKL2'.
+    WA_FCAT-SELTEXT_M = 'Bank Key 2'.
+    WA_FCAT-SELTEXT_L = 'Bank Key 2'.
+    WA_FCAT-COL_POS   = 26.
+    APPEND WA_FCAT TO I_FCAT.
+
+    CLEAR WA_FCAT.
+    WA_FCAT-FIELDNAME = 'BANKL3'.
+    WA_FCAT-SELTEXT_M = 'Bank Key 3'.
+    WA_FCAT-SELTEXT_L = 'Bank Key 3'.
+    WA_FCAT-COL_POS   = 27.
+    APPEND WA_FCAT TO I_FCAT.
+
+    CLEAR WA_FCAT.
+    WA_FCAT-FIELDNAME = 'BANKL4'.
+    WA_FCAT-SELTEXT_M = 'Bank Key 4'.
+    WA_FCAT-SELTEXT_L = 'Bank Key 4'.
+    WA_FCAT-COL_POS   = 28.
+    APPEND WA_FCAT TO I_FCAT.
+
+    CLEAR WA_FCAT.
+    WA_FCAT-FIELDNAME = 'BANKL5'.
+    WA_FCAT-SELTEXT_M = 'Bank Key 5'.
+    WA_FCAT-SELTEXT_L = 'Bank Key 5'.
+    WA_FCAT-COL_POS   = 29.
+    APPEND WA_FCAT TO I_FCAT.
+
+*  ****************************************
+
+    CLEAR WA_FCAT.
+    WA_FCAT-FIELDNAME = 'KOINH1'.
+    WA_FCAT-SELTEXT_M = 'Bank Holder 1'.
+    WA_FCAT-SELTEXT_L = 'Bank Holder 1'.
+    WA_FCAT-COL_POS   = 30.   " adjust column position
+    APPEND WA_FCAT TO I_FCAT.
+
+    CLEAR WA_FCAT.
+    WA_FCAT-FIELDNAME = 'KOINH2'.
+    WA_FCAT-SELTEXT_M = 'Bank Holder 2'.
+    WA_FCAT-SELTEXT_L = 'Bank Holder 2'.
+    WA_FCAT-COL_POS   = 31.
+    APPEND WA_FCAT TO I_FCAT.
+
+    CLEAR WA_FCAT.
+    WA_FCAT-FIELDNAME = 'KOINH3'.
+    WA_FCAT-SELTEXT_M = 'Bank Holder 3'.
+    WA_FCAT-SELTEXT_L = 'Bank Holder 3'.
+    WA_FCAT-COL_POS   = 32.
+    APPEND WA_FCAT TO I_FCAT.
+
+    CLEAR WA_FCAT.
+    WA_FCAT-FIELDNAME = 'KOINH4'.
+    WA_FCAT-SELTEXT_M = 'Bank Holder 4'.
+    WA_FCAT-SELTEXT_L = 'Bank Holder 4'.
+    WA_FCAT-COL_POS   = 33.
+    APPEND WA_FCAT TO I_FCAT.
+
+    CLEAR WA_FCAT.
+    WA_FCAT-FIELDNAME = 'KOINH5'.
+    WA_FCAT-SELTEXT_M = 'Bank Holder 5'.
+    WA_FCAT-SELTEXT_L = 'Bank Holder 5'.
+    WA_FCAT-COL_POS   = 34.
+    APPEND WA_FCAT TO I_FCAT.
+
+    CLEAR WA_FCAT.
+    WA_FCAT-FIELDNAME = 'BVTYP'.
+    WA_FCAT-SELTEXT_M = 'Part.bank type'.
+    WA_FCAT-SELTEXT_L = 'Part.bank type'.
+    WA_FCAT-COL_POS   = 35.
+    APPEND WA_FCAT TO I_FCAT.
+
+    CLEAR WA_FCAT.
+    WA_FCAT-FIELDNAME = 'BAHNS'.
+    WA_FCAT-SELTEXT_M = 'Train station'.
+    WA_FCAT-SELTEXT_L = 'Train station'.
+    WA_FCAT-COL_POS   = 36.
+    APPEND WA_FCAT TO I_FCAT.
+
+    CLEAR WA_FCAT.
+    WA_FCAT-FIELDNAME = 'KRAUS'.
+    WA_FCAT-SELTEXT_M = 'Cred.info no.'.
+    WA_FCAT-SELTEXT_L = 'Cred.info no.'.
+    WA_FCAT-COL_POS   = 37.
+    APPEND WA_FCAT TO I_FCAT.
+
+    CLEAR WA_FCAT.
+    WA_FCAT-FIELDNAME = 'STCD5'.
+    WA_FCAT-SELTEXT_M = 'Tax Number 5'.
+    WA_FCAT-SELTEXT_L = 'Tax Number 5'.
+    WA_FCAT-COL_POS   = 38.
+    APPEND WA_FCAT TO I_FCAT.
+
+    CLEAR WA_FCAT.
+    WA_FCAT-FIELDNAME = 'BANKA1'.
+    WA_FCAT-SELTEXT_M = 'Bank Name 1'.
+    WA_FCAT-SELTEXT_L = 'Bank Name 1'.
+    WA_FCAT-COL_POS   = 39.
+    APPEND WA_FCAT TO I_FCAT.
+
+    CLEAR WA_FCAT.
+    WA_FCAT-FIELDNAME = 'BANKA2'.
+    WA_FCAT-SELTEXT_M = 'Bank Name 2'.
+    WA_FCAT-SELTEXT_L = 'Bank Name 2'.
+    WA_FCAT-COL_POS   = 40.
+    APPEND WA_FCAT TO I_FCAT.
+
+    CLEAR WA_FCAT.
+    WA_FCAT-FIELDNAME = 'BANKA3'.
+    WA_FCAT-SELTEXT_M = 'Bank Name 3'.
+    WA_FCAT-SELTEXT_L = 'Bank Name 3'.
+    WA_FCAT-COL_POS   = 41.
+    APPEND WA_FCAT TO I_FCAT.
+
+    CLEAR WA_FCAT.
+    WA_FCAT-FIELDNAME = 'BANKA4'.
+    WA_FCAT-SELTEXT_M = 'Bank Name 4'.
+    WA_FCAT-SELTEXT_L = 'Bank Name 4'.
+    WA_FCAT-COL_POS   = 42.
+    APPEND WA_FCAT TO I_FCAT.
+
+    CLEAR WA_FCAT.
+    WA_FCAT-FIELDNAME = 'BANKA5'.
+    WA_FCAT-SELTEXT_M = 'Bank Name 5'.
+    WA_FCAT-SELTEXT_L = 'Bank Name 5'.
+    WA_FCAT-COL_POS   = 43.
+    APPEND WA_FCAT TO I_FCAT.
+
+    CLEAR WA_FCAT.
+    WA_FCAT-FIELDNAME = 'BVTYP1'.
+    WA_FCAT-SELTEXT_M = 'Part.bank type1'.
+    WA_FCAT-SELTEXT_L = 'Part.bank type1'.
+    WA_FCAT-COL_POS   = 44.
+    APPEND WA_FCAT TO I_FCAT.
+
+    CLEAR WA_FCAT.
+    WA_FCAT-FIELDNAME = 'BVTYP2'.
+    WA_FCAT-SELTEXT_M = 'Part.bank type2'.
+    WA_FCAT-SELTEXT_L = 'Part.bank type2'.
+    WA_FCAT-COL_POS   = 45.
+    APPEND WA_FCAT TO I_FCAT.
+
+    CLEAR WA_FCAT.
+    WA_FCAT-FIELDNAME = 'BVTYP3'.
+    WA_FCAT-SELTEXT_M = 'Part.bank type3'.
+    WA_FCAT-SELTEXT_L = 'Part.bank type3'.
+    WA_FCAT-COL_POS   = 46.
+    APPEND WA_FCAT TO I_FCAT.
+
+    CLEAR WA_FCAT.
+    WA_FCAT-FIELDNAME = 'BVTYP4'.
+    WA_FCAT-SELTEXT_M = 'Part.bank type4'.
+    WA_FCAT-SELTEXT_L = 'Part.bank type4'.
+    WA_FCAT-COL_POS   = 47.
+    APPEND WA_FCAT TO I_FCAT.
+
+    CLEAR WA_FCAT.
+    WA_FCAT-FIELDNAME = 'BVTYP5'.
+    WA_FCAT-SELTEXT_M = 'Part.bank type5'.
+    WA_FCAT-SELTEXT_L = 'Part.bank type5'.
+    WA_FCAT-COL_POS   = 48.
+    APPEND WA_FCAT TO I_FCAT.
+
+  ENDIF.
+
+*********************
+
+
+  IF SY-MANDT EQ '120' OR SY-MANDT EQ '220' OR SY-MANDT EQ '300'  .
+    V_CNT = V_CNT + 1.
+    W_FCAT-COL_POS   = V_CNT.
+    W_FCAT-FIELDNAME = 'ZZFSO'.
+    W_FCAT-SELTEXT_L = 'Financial Services Outsourcing'.
+    W_FCAT-TABNAME   = 'I_FINAL'.
+    APPEND W_FCAT TO I_FCAT.
+    CLEAR: W_FCAT, V_CNT.
+
+    V_CNT = V_CNT + 1.
+    W_FCAT-COL_POS   = V_CNT.
+    W_FCAT-FIELDNAME = 'ZZFOSP_ACT'.
+    W_FCAT-SELTEXT_L = 'FOSP Activity Code'.
+    W_FCAT-TABNAME   = 'I_FINAL'.
+    APPEND W_FCAT TO I_FCAT.
+    CLEAR: W_FCAT, V_CNT.
+
+    V_CNT = V_CNT + 1.
+    W_FCAT-COL_POS   = V_CNT.
+    W_FCAT-FIELDNAME = 'ZZFOSP_STAT'.
+    W_FCAT-SELTEXT_L = 'FOSP Activity Status'.
+    W_FCAT-TABNAME   = 'I_FINAL'.
+    APPEND W_FCAT TO I_FCAT.
+    CLEAR: W_FCAT, V_CNT.
+
+    V_CNT = V_CNT + 1.
+    W_FCAT-COL_POS   = V_CNT.
+    W_FCAT-FIELDNAME = 'ZZFOSP_STAT1'.
+    W_FCAT-SELTEXT_L = 'FOSP Activity Sub-Status'.
+    W_FCAT-TABNAME   = 'I_FINAL'.
+    APPEND W_FCAT TO I_FCAT.
+    CLEAR: W_FCAT, V_CNT.
+
+    V_CNT = V_CNT + 1.
+    W_FCAT-COL_POS   = V_CNT.
+    W_FCAT-FIELDNAME = 'ZZAG_ST_DT'.
+    W_FCAT-SELTEXT_L = 'Agreement Start Date'.
+    W_FCAT-TABNAME   = 'I_FINAL'.
+    APPEND W_FCAT TO I_FCAT.
+    CLEAR: W_FCAT, V_CNT.
+
+    V_CNT = V_CNT + 1.
+    W_FCAT-COL_POS   = V_CNT.
+    W_FCAT-FIELDNAME = 'ZZAG_EN_DT'.
+    W_FCAT-SELTEXT_L = 'Agreement End Date'.
+    W_FCAT-TABNAME   = 'I_FINAL'.
+    APPEND W_FCAT TO I_FCAT.
+    CLEAR: W_FCAT, V_CNT.
+
+    V_CNT = V_CNT + 1.
+    W_FCAT-COL_POS   = V_CNT.
+    W_FCAT-FIELDNAME = 'ZZCOM_SUM'.
+    W_FCAT-SELTEXT_L = 'Commercials Summary'.
+    W_FCAT-TABNAME   = 'I_FINAL'.
+    APPEND W_FCAT TO I_FCAT.
+    CLEAR: W_FCAT, V_CNT.
+
+    V_CNT = V_CNT + 1.
+    W_FCAT-COL_POS   = V_CNT.
+    W_FCAT-FIELDNAME = 'ZZAG_DET_NAME'.
+    W_FCAT-SELTEXT_L = 'ABFL Contact Name'.
+    W_FCAT-TABNAME   = 'I_FINAL'.
+    APPEND W_FCAT TO I_FCAT.
+    CLEAR: W_FCAT, V_CNT.
+
+    V_CNT = V_CNT + 1.
+    W_FCAT-COL_POS   = V_CNT.
+    W_FCAT-FIELDNAME = 'ZZAG_DET_EMAIL'.
+    W_FCAT-SELTEXT_L = 'ABFL Contact Email ID'.
+    W_FCAT-TABNAME   = 'I_FINAL'.
+    APPEND W_FCAT TO I_FCAT.
+    CLEAR: W_FCAT, V_CNT.
+
+    V_CNT = V_CNT + 1.
+    W_FCAT-COL_POS   = V_CNT.
+    W_FCAT-FIELDNAME = 'ZZAG_GRP'.
+    W_FCAT-SELTEXT_L = 'ABG Group Company'.
+    W_FCAT-TABNAME   = 'I_FINAL'.
+    APPEND W_FCAT TO I_FCAT.
+    CLEAR: W_FCAT, V_CNT.
+
+    V_CNT = V_CNT + 1.
+    W_FCAT-COL_POS   = V_CNT.
+    W_FCAT-FIELDNAME = 'ZZDEPART'.
+    W_FCAT-SELTEXT_L = 'Department'.
+    W_FCAT-TABNAME   = 'I_FINAL'.
+    APPEND W_FCAT TO I_FCAT.
+    CLEAR: W_FCAT, V_CNT.
+
+    V_CNT = V_CNT + 1.
+    W_FCAT-COL_POS   = V_CNT.
+    W_FCAT-FIELDNAME = 'ZZLAST_REV_DT'.
+    W_FCAT-SELTEXT_L = 'Last Review Date'.
+    W_FCAT-TABNAME   = 'I_FINAL'.
+    APPEND W_FCAT TO I_FCAT.
+    CLEAR: W_FCAT, V_CNT.
+
+    IF SY-MANDT EQ '300'.
+      V_CNT = V_CNT + 1.
+      W_FCAT-COL_POS   = V_CNT.
+      W_FCAT-FIELDNAME = 'KVERM'.
+      W_FCAT-SELTEXT_L = 'Account Memo'.
+      W_FCAT-TABNAME   = 'I_FINAL'.
+      APPEND W_FCAT TO I_FCAT.
+      CLEAR: W_FCAT, V_CNT.
+
+    ENDIF.
+
+  ENDIF.
+
+  IF SY-MANDT EQ '300' OR SY-MANDT = '120' OR SY-MANDT EQ '350'.
+*  v_cnt = v_cnt + 1.
+    W_FCAT-COL_POS   = 63.
+    W_FCAT-FIELDNAME = 'ZZPA_AD'.
+    W_FCAT-SELTEXT_L = 'PAN & Aadhar link U/s 139'.
+    W_FCAT-TABNAME   = 'I_FINAL'.
+    APPEND W_FCAT TO I_FCAT.
+    CLEAR: W_FCAT, V_CNT.
+
+*  v_cnt = v_cnt + 1.
+    W_FCAT-COL_POS   = 64.
+    W_FCAT-FIELDNAME = 'ZZPER'.
+    W_FCAT-SELTEXT_L = 'Specified Person U/s 206AB'.
+    W_FCAT-TABNAME   = 'I_FINAL'.
+    APPEND W_FCAT TO I_FCAT.
+    CLEAR: W_FCAT, V_CNT.
+
+    "Added by Vijay 28/9/22
+    IF P_BUKRS = '1200'.
+      W_FCAT-COL_POS   = 65.
+      W_FCAT-FIELDNAME = 'J_1KFREPRE'.
+      W_FCAT-SELTEXT_L = 'Name of representative'.
+      W_FCAT-TABNAME   = 'I_FINAL'.
+      APPEND W_FCAT TO I_FCAT.
+      CLEAR: W_FCAT, V_CNT.
+
+      W_FCAT-COL_POS   = 66.
+      W_FCAT-FIELDNAME = 'J_1KFTBUS'.
+      W_FCAT-SELTEXT_L = 'Type of business'.
+      W_FCAT-TABNAME   = 'I_FINAL'.
+      APPEND W_FCAT TO I_FCAT.
+      CLEAR: W_FCAT, V_CNT.
+
+      W_FCAT-COL_POS   = 67.
+      W_FCAT-FIELDNAME = 'J_1KFTIND'.
+      W_FCAT-SELTEXT_L = 'Type of industry'.
+      W_FCAT-TABNAME   = 'I_FINAL'.
+      APPEND W_FCAT TO I_FCAT.
+      CLEAR: W_FCAT, V_CNT.
+
+      W_FCAT-COL_POS   = 68.
+      W_FCAT-FIELDNAME = 'TLFXS'.
+      W_FCAT-SELTEXT_L = 'Remarks'.
+      W_FCAT-TABNAME   = 'I_FINAL'.
+      APPEND W_FCAT TO I_FCAT.
+      CLEAR: W_FCAT, V_CNT.
+    ELSEIF P_BUKRS = '2100'.
+      """""Added by Omkar on 14.10.2024
+      W_FCAT-COL_POS   = 65.
+      W_FCAT-FIELDNAME = 'J_1KFREPRE'.
+      W_FCAT-SELTEXT_L = 'Rep Name'.
+      W_FCAT-TABNAME   = 'I_FINAL'.
+      APPEND W_FCAT TO I_FCAT.
+      CLEAR: W_FCAT, V_CNT.
+
+      W_FCAT-COL_POS   = 66.
+      W_FCAT-FIELDNAME = 'J_1KFTBUS'.
+      W_FCAT-SELTEXT_L = 'Type of business'.
+      W_FCAT-TABNAME   = 'I_FINAL'.
+      APPEND W_FCAT TO I_FCAT.
+      CLEAR: W_FCAT, V_CNT.
+
+      W_FCAT-COL_POS   = 67.
+      W_FCAT-FIELDNAME = 'J_1KFTIND'.
+      W_FCAT-SELTEXT_L = 'Type of industry'.
+      W_FCAT-TABNAME   = 'I_FINAL'.
+      APPEND W_FCAT TO I_FCAT.
+      CLEAR: W_FCAT, V_CNT.
+
+*      v_cnt = v_cnt + 1.
+      W_FCAT-COL_POS   = 68.
+      W_FCAT-FIELDNAME = 'SCAC'.
+      W_FCAT-SELTEXT_L = 'SCAC'.
+      W_FCAT-TABNAME   = 'I_FINAL'.
+      APPEND W_FCAT TO I_FCAT.
+      CLEAR: W_FCAT, V_CNT.
+*""""""""""""""""""""""""
+
+      IF P_BUKRS = '2100'.
+
+        ""Added by aditi on 28.10.2024
+        W_FCAT-COL_POS   = 69.
+        W_FCAT-FIELDNAME = 'REPRF'.
+        W_FCAT-SELTEXT_L = 'Check Double Invoice'.
+        W_FCAT-TABNAME   = 'I_FINAL'.
+        APPEND W_FCAT TO I_FCAT.
+        CLEAR: W_FCAT, V_CNT.
+
+        W_FCAT-COL_POS   = 70.
+        W_FCAT-FIELDNAME = 'ERDAT'.
+        W_FCAT-SELTEXT_L = 'Vendor Code Creation Date'.
+        W_FCAT-TABNAME   = 'I_FINAL'.
+        APPEND W_FCAT TO I_FCAT.
+        CLEAR: W_FCAT, V_CNT.
+
+**        w_fcat-col_pos   = 71.
+**        w_fcat-fieldname = 'ERNAM'.
+**        w_fcat-seltext_l = 'Vendor Code Creation ID'.
+**        w_fcat-tabname   = 'I_FINAL'.
+**        APPEND w_fcat TO i_fcat.
+**        CLEAR: w_fcat, v_cnt.
+
+        W_FCAT-COL_POS   = 71.
+        W_FCAT-FIELDNAME = 'SECCODE'.
+        W_FCAT-SELTEXT_L = 'Section Code/group'.
+        W_FCAT-TABNAME   = 'I_FINAL'.
+        APPEND W_FCAT TO I_FCAT.
+        CLEAR: W_FCAT, V_CNT.
+
+        W_FCAT-COL_POS   = 72.
+        W_FCAT-FIELDNAME = 'WT_EXNR'.
+        W_FCAT-SELTEXT_L = 'Certificate No.'.
+        W_FCAT-TABNAME   = 'I_FINAL'.
+        APPEND W_FCAT TO I_FCAT.
+        CLEAR: W_FCAT, V_CNT.
+
+        W_FCAT-COL_POS   = 73.
+        W_FCAT-FIELDNAME = 'WT_EXRT'.
+        W_FCAT-SELTEXT_L = 'Exempt Rate'.
+        W_FCAT-TABNAME   = 'I_FINAL'.
+        APPEND W_FCAT TO I_FCAT.
+        CLEAR: W_FCAT, V_CNT.
+
+        W_FCAT-COL_POS   = 74.
+        W_FCAT-FIELDNAME = 'WT_EXDF'.
+        W_FCAT-SELTEXT_L = 'Exempt Fr.'.
+        W_FCAT-TABNAME   = 'I_FINAL'.
+        APPEND W_FCAT TO I_FCAT.
+        CLEAR: W_FCAT, V_CNT.
+
+        W_FCAT-COL_POS   = 75.
+        W_FCAT-FIELDNAME = 'WT_EXDT'.
+        W_FCAT-SELTEXT_L = 'Exempt To'.
+        W_FCAT-TABNAME   = 'I_FINAL'.
+        APPEND W_FCAT TO I_FCAT.
+        CLEAR: W_FCAT, V_CNT.
+
+
+        W_FCAT-COL_POS   = 76.
+        W_FCAT-FIELDNAME = 'WT_WTEXRS'.
+        W_FCAT-SELTEXT_L = 'Reason'.
+        W_FCAT-TABNAME   = 'I_FINAL'.
+        APPEND W_FCAT TO I_FCAT.
+        CLEAR: W_FCAT, V_CNT.
+
+        W_FCAT-COL_POS   = 77.
+        W_FCAT-FIELDNAME = 'WITHT'.
+        W_FCAT-SELTEXT_L = 'With. Tax Type'.
+        W_FCAT-TABNAME   = 'I_FINAL'.
+        APPEND W_FCAT TO I_FCAT.
+        CLEAR: W_FCAT, V_CNT.
+
+        W_FCAT-COL_POS   = 78.
+        W_FCAT-FIELDNAME = 'TEXT40'.
+        W_FCAT-SELTEXT_L = 'With. Tax Type Text'.
+        W_FCAT-TABNAME   = 'I_FINAL'.
+        APPEND W_FCAT TO I_FCAT.
+        CLEAR: W_FCAT, V_CNT.
+
+        W_FCAT-COL_POS   = 79.
+        W_FCAT-FIELDNAME = 'WT_WITHCD'.
+        W_FCAT-SELTEXT_L = 'With. Tax Code'.
+        W_FCAT-TABNAME   = 'I_FINAL'.
+        APPEND W_FCAT TO I_FCAT.
+        CLEAR: W_FCAT, V_CNT.
+
+        W_FCAT-COL_POS   = 80.
+        W_FCAT-FIELDNAME = 'TEXT401'.
+        W_FCAT-SELTEXT_L = 'With. Tax Code Text'.
+        W_FCAT-TABNAME   = 'I_FINAL'.
+        APPEND W_FCAT TO I_FCAT.
+        CLEAR: W_FCAT, V_CNT.
+
+        W_FCAT-COL_POS   = 81.
+        W_FCAT-FIELDNAME = 'FIWTIN_EXEM_THR'.
+        W_FCAT-SELTEXT_L = 'Exempt Threshold'.
+        W_FCAT-TABNAME   = 'I_FINAL'.
+        APPEND W_FCAT TO I_FCAT.
+        CLEAR: W_FCAT, V_CNT.
+
+        W_FCAT-COL_POS   = 82.
+        W_FCAT-FIELDNAME = 'WAERS'.
+        W_FCAT-SELTEXT_L = 'Curr'.
+        W_FCAT-TABNAME   = 'I_FINAL'.
+        APPEND W_FCAT TO I_FCAT.
+        CLEAR: W_FCAT, V_CNT.
+        """""""""""""""""
+      ENDIF.
+      "
+    ENDIF.
+
+  ENDIF.
+  IF SY-MANDT EQ '350' OR SY-MANDT = '120'.
+
+    W_FCAT-COL_POS   = 65.
+    W_FCAT-FIELDNAME = 'SERVICE'.
+    W_FCAT-SELTEXT_L = 'Service'.
+    W_FCAT-TABNAME   = 'I_FINAL'.
+    APPEND W_FCAT TO I_FCAT.
+    CLEAR: W_FCAT, V_CNT.
+
+*  v_cnt = v_cnt + 1.
+    W_FCAT-COL_POS   = 66.
+    W_FCAT-FIELDNAME = 'DEPARTMENT'.
+    W_FCAT-SELTEXT_L = 'Department'.
+    W_FCAT-TABNAME   = 'I_FINAL'.
+    APPEND W_FCAT TO I_FCAT.
+    CLEAR: W_FCAT, V_CNT.
+
+  ENDIF.
+
+ENDFORM.                    " PREPARE_FACT
+*&---------------------------------------------------------------------*
+*&      Form  TOP_OF_PAGE
+*&---------------------------------------------------------------------*
+FORM TOP_OF_PAGE .
+  DATA:   W_TOP  LIKE LINE OF I_TOP,
+          V_FROM TYPE CHAR10,
+          V_TO   TYPE CHAR10.
+  REFRESH I_TOP[].
+  CLEAR W_TOP.
+  W_TOP-TYP = 'H'.
+  W_TOP-INFO  = W_T001-BUTXT.
+  IF W_TOP-INFO IS INITIAL.
+    IF SY-MANDT = '350'.
+      W_TOP-INFO = 'Aditya Birla Housing Finance Ltd.'.
+    ELSEIF SY-MANDT = '300'.
+      W_TOP-INFO = 'Aditya Birla Finance Ltd.'.
+    ENDIF.
+  ENDIF.
+  APPEND W_TOP TO I_TOP.
+  CLEAR  W_TOP.
+
+  CLEAR: V_FROM, V_TO.
+  W_TOP-TYP = 'S'.
+  W_TOP-KEY  = 'Date'.
+  CONCATENATE S_DATE-LOW+6(2) '.' S_DATE-LOW+4(2) '.' S_DATE-LOW(4) INTO V_FROM.
+  CONCATENATE S_DATE-HIGH+6(2) '.' S_DATE-HIGH+4(2) '.' S_DATE-HIGH(4) INTO V_TO.
+  CONCATENATE 'From:' V_FROM 'To:' V_TO INTO W_TOP-INFO SEPARATED BY SPACE.
+  APPEND W_TOP TO I_TOP.
+  CLEAR  W_TOP.
+
+  CALL FUNCTION 'REUSE_ALV_COMMENTARY_WRITE'
+    EXPORTING
+      IT_LIST_COMMENTARY = I_TOP.
+
+
+ENDFORM.                    " TOP_OF_PAGE
+*&---------------------------------------------------------------------*
+*&      Form  BLD_EVTS
+*&---------------------------------------------------------------------*
+FORM BLD_EVTS .
+  DATA: W_EVTS LIKE LINE OF I_EVTS.
+  CALL FUNCTION 'REUSE_ALV_EVENTS_GET'
+    EXPORTING
+      I_LIST_TYPE = 0
+    IMPORTING
+      ET_EVENTS   = I_EVTS[].
+
+  CLEAR W_EVTS.
+  READ TABLE I_EVTS INTO W_EVTS WITH KEY NAME = SLIS_EV_TOP_OF_PAGE.
+  IF SY-SUBRC <> 0.
+    MOVE V_TOP TO W_EVTS-FORM.
+    APPEND W_EVTS TO I_EVTS.
+    CLEAR W_EVTS.
+  ELSE.
+    MOVE V_TOP TO W_EVTS-FORM.
+    MODIFY I_EVTS FROM W_EVTS INDEX SY-TABIX .
+  ENDIF.
+ENDFORM.                    " BLD_EVTS
+*&---------------------------------------------------------------------*
+*&      Form  FILL_HEADER_TEXT
+*&---------------------------------------------------------------------*
+FORM FILL_HEADER_TEXT .
+*  W_HEADER-VENDOR_CODE            = 'Vendor Code'.
+*  W_HEADER-VENDOR_NAME            = 'Vendor Name'.
+*  W_HEADER-PAN_NUMBER             = 'PAN Number'.
+*  W_HEADER-ADDRESS1               = 'Address1'.
+*  W_HEADER-ADDRESS2               = 'Address2'.
+*  W_HEADER-ADDRESS3               = 'Address3'.
+*  W_HEADER-ADDRESS4               = 'Address4'.
+*  W_HEADER-ADDRESS5               = 'Address5'.
+*  W_HEADER-ADDRESS6               = 'Address6'.
+*  W_HEADER-E_MAIL_ID              = 'E-Mail ID'.
+*  W_HEADER-TELEPHONE_NUMBER       = 'Telephone Number'.
+*  W_HEADER-BANK_NAME              = 'Bank Name'.
+*  W_HEADER-BANK_ACCOUNT_NUMBER    = 'Bank Account Number'.
+*  W_HEADER-SERVICE_TAX_REG_NO     = 'Service Tax Reg. No'.
+*  W_HEADER-LBT_NO                 = 'LBT No.'.
+*  W_HEADER-WCT_NO                 = 'WCT No.'.
+*  W_HEADER-MODE_OF_PAYMENT        = 'Mode of Payment'.
+*  W_HEADER-VENDOR_STATUS          = 'Vendor Status'.
+*  APPEND W_HEADER TO I_HEADER.
+*  CLEAR  W_HEADER.
+  W_HEADER-HEADER = 'Vendor Code'.
+  APPEND W_HEADER TO I_HEADER.
+  CLEAR  W_HEADER.
+  W_HEADER-HEADER = 'Vendor Name'.
+  APPEND W_HEADER TO I_HEADER.
+  CLEAR  W_HEADER.
+  W_HEADER-HEADER = 'PAN Number'.
+  APPEND W_HEADER TO I_HEADER.
+  CLEAR  W_HEADER.
+  W_HEADER-HEADER = 'Address1'.
+  APPEND W_HEADER TO I_HEADER.
+  CLEAR  W_HEADER.
+  W_HEADER-HEADER = 'Address2'.
+  APPEND W_HEADER TO I_HEADER.
+  CLEAR  W_HEADER.
+  W_HEADER-HEADER = 'Address3'.
+  APPEND W_HEADER TO I_HEADER.
+  CLEAR  W_HEADER.
+  W_HEADER-HEADER = 'Address4'.
+  APPEND W_HEADER TO I_HEADER.
+  CLEAR  W_HEADER.
+  W_HEADER-HEADER = 'Address5'.
+  APPEND W_HEADER TO I_HEADER.
+  CLEAR  W_HEADER.
+  W_HEADER-HEADER = 'Address6'.
+  APPEND W_HEADER TO I_HEADER.
+  CLEAR  W_HEADER.
+  W_HEADER-HEADER = 'E-Mail ID'.
+  APPEND W_HEADER TO I_HEADER.
+  CLEAR  W_HEADER.
+  W_HEADER-HEADER = 'Telephone Number'.
+  APPEND W_HEADER TO I_HEADER.
+  CLEAR  W_HEADER.
+  W_HEADER-HEADER = 'Bank Name'.
+  APPEND W_HEADER TO I_HEADER.
+  CLEAR  W_HEADER.
+  W_HEADER-HEADER = 'Bank Account Number'.
+  APPEND W_HEADER TO I_HEADER.
+  CLEAR  W_HEADER.
+  W_HEADER-HEADER = 'Service Tax Reg. No'.
+  APPEND W_HEADER TO I_HEADER.
+  CLEAR  W_HEADER.
+  W_HEADER-HEADER = 'LBT No.'.
+  APPEND W_HEADER TO I_HEADER.
+  CLEAR  W_HEADER.
+  W_HEADER-HEADER = 'WCT No.'.
+  APPEND W_HEADER TO I_HEADER.
+  CLEAR  W_HEADER.
+  W_HEADER-HEADER = 'Mode of Payment'.
+  APPEND W_HEADER TO I_HEADER.
+  CLEAR  W_HEADER.
+  W_HEADER-HEADER = 'Vendor Status'.
+  APPEND W_HEADER TO I_HEADER.
+  CLEAR  W_HEADER.
+ENDFORM.                    " FILL_HEADER_TEXT
+*&---------------------------------------------------------------------*
+*&      Form  EXCEL_DOWNLOAD1
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM EXCEL_DOWNLOAD1 .
+
+  DATA :LV_BSIZE          TYPE I,
+        LT_BINARY_CONTENT TYPE SOLIX_TAB,
+        LV_TEXT           TYPE IF_SALV_EXPORT_CONFIGURATION=>Y_TEXT,
+        LV_FLDNAME        TYPE IF_SALV_EXPORT_COLUMN_CONF=>Y_FIELD_NAME.
+
+  DATA : LR_EXCEL_STRUCTURE      TYPE REF TO DATA,
+         LO_SOURCE_TABLE_DESCR   TYPE REF TO CL_ABAP_TABLEDESCR,
+         LO_TABLE_ROW_DESCRIPTOR TYPE REF TO CL_ABAP_STRUCTDESCR,
+         LV_CONTENT              TYPE XSTRING.
+
+  "create data reference
+  GET REFERENCE OF I_FINAL INTO LR_EXCEL_STRUCTURE.
+  DATA(LO_ITAB_SERVICES) = CL_SALV_ITAB_SERVICES=>CREATE_FOR_TABLE_REF( LR_EXCEL_STRUCTURE ).
+  LO_SOURCE_TABLE_DESCR ?= CL_ABAP_TABLEDESCR=>DESCRIBE_BY_DATA_REF( LR_EXCEL_STRUCTURE  ).
+  LO_TABLE_ROW_DESCRIPTOR ?= LO_SOURCE_TABLE_DESCR->GET_TABLE_LINE_TYPE( ).
+
+  "excel instantiate
+  DATA(LO_TOOL_XLS) = CL_SALV_EXPORT_TOOL_ATS_XLS=>CREATE_FOR_EXCEL(
+                            EXPORTING R_DATA =  LR_EXCEL_STRUCTURE  ) .
+
+  "Add columns to sheet
+  DATA(LO_CONFIG) = LO_TOOL_XLS->CONFIGURATION( ).
+
+  LOOP AT I_FCAT ASSIGNING FIELD-SYMBOL(<FS_FCAT>).
+
+    LV_TEXT = <FS_FCAT>-SELTEXT_L.
+    LV_FLDNAME = <FS_FCAT>-FIELDNAME.
+
+    LO_CONFIG->ADD_COLUMN(
+        EXPORTING
+          HEADER_TEXT          =  LV_TEXT
+          FIELD_NAME           =  LV_FLDNAME
+          DISPLAY_TYPE         =   IF_SALV_BS_MODEL_COLUMN=>UIE_TEXT_VIEW ).
+
+    CLEAR :LV_TEXT,LV_FLDNAME.
+  ENDLOOP.
+
+
+  TRY.
+      LO_TOOL_XLS->READ_RESULT(  IMPORTING CONTENT  = LV_CONTENT  ).
+    CATCH CX_ROOT.
+  ENDTRY.
+
+  CALL FUNCTION 'SCMS_XSTRING_TO_BINARY'
+    EXPORTING
+      BUFFER        = LV_CONTENT
+*     APPEND_TO_TABLE = ' '
+    IMPORTING
+      OUTPUT_LENGTH = LV_BSIZE
+    TABLES
+      BINARY_TAB    = LT_BINARY_CONTENT.
+
+  CL_GUI_FRONTEND_SERVICES=>GUI_DOWNLOAD(
+        EXPORTING
+          BIN_FILESIZE              = LV_BSIZE
+          FILENAME                  = LD_FULLPATH
+*          FIELDNAMES            = T_HEADER
+          FILETYPE                  = 'BIN'
+        CHANGING
+          DATA_TAB                  = LT_BINARY_CONTENT
+        EXCEPTIONS
+          FILE_WRITE_ERROR          = 1
+          NO_BATCH                  = 2
+          GUI_REFUSE_FILETRANSFER   = 3
+          INVALID_TYPE              = 4
+          NO_AUTHORITY              = 5
+          UNKNOWN_ERROR             = 6
+          HEADER_NOT_ALLOWED        = 7
+          SEPARATOR_NOT_ALLOWED     = 8
+          FILESIZE_NOT_ALLOWED      = 9
+          HEADER_TOO_LONG           = 10
+          DP_ERROR_CREATE           = 11
+          DP_ERROR_SEND             = 12
+          DP_ERROR_WRITE            = 13
+          UNKNOWN_DP_ERROR          = 14
+          ACCESS_DENIED             = 15
+          DP_OUT_OF_MEMORY          = 16
+          DISK_FULL                 = 17
+          DP_TIMEOUT                = 18
+          FILE_NOT_FOUND            = 19
+          DATAPROVIDER_EXCEPTION    = 20
+          CONTROL_FLUSH_ERROR       = 21
+          NOT_SUPPORTED_BY_GUI      = 22
+          ERROR_NO_GUI              = 23
+          OTHERS                    = 24
+             ).
+  IF SY-SUBRC <> 0.
+*     Implement suitable error handling here
+  ENDIF.
+
+
+ENDFORM.
+
+
+FORM EXCEL_DOWNLOAD_AL11.
+
+  DATA : LV_BSIZE          TYPE I,
+         LT_BINARY_CONTENT TYPE SOLIX_TAB,
+         LV_TEXT           TYPE IF_SALV_EXPORT_CONFIGURATION=>Y_TEXT,
+         LV_FLDNAME        TYPE IF_SALV_EXPORT_COLUMN_CONF=>Y_FIELD_NAME.
+
+  DATA : LR_EXCEL_STRUCTURE      TYPE REF TO DATA,
+         LO_SOURCE_TABLE_DESCR   TYPE REF TO CL_ABAP_TABLEDESCR,
+         LO_TABLE_ROW_DESCRIPTOR TYPE REF TO CL_ABAP_STRUCTDESCR,
+         LV_CONTENT              TYPE XSTRING.
+
+  DATA : LV_FILE TYPE STRING.
+
+  FIELD-SYMBOLS: <FS_FCAT> LIKE LINE OF I_FCAT.
+
+*--------------------------------------------------------------------*
+* Generate Excel Content
+*--------------------------------------------------------------------*
+  GET REFERENCE OF I_FINAL INTO LR_EXCEL_STRUCTURE.
+
+  LO_SOURCE_TABLE_DESCR ?=
+     CL_ABAP_TABLEDESCR=>DESCRIBE_BY_DATA_REF(
+        LR_EXCEL_STRUCTURE ).
+
+  LO_TABLE_ROW_DESCRIPTOR ?=
+      LO_SOURCE_TABLE_DESCR->GET_TABLE_LINE_TYPE( ).
+
+  DATA(LO_TOOL_XLS) =
+      CL_SALV_EXPORT_TOOL_ATS_XLS=>CREATE_FOR_EXCEL(
+          EXPORTING
+            R_DATA = LR_EXCEL_STRUCTURE ).
+
+  DATA(LO_CONFIG) = LO_TOOL_XLS->CONFIGURATION( ).
+
+  LOOP AT I_FCAT ASSIGNING <FS_FCAT>.
+
+    LV_TEXT    = <FS_FCAT>-SELTEXT_L.
+    LV_FLDNAME = <FS_FCAT>-FIELDNAME.
+
+    LO_CONFIG->ADD_COLUMN(
+       EXPORTING
+         HEADER_TEXT  = LV_TEXT
+         FIELD_NAME   = LV_FLDNAME
+         DISPLAY_TYPE = IF_SALV_BS_MODEL_COLUMN=>UIE_TEXT_VIEW ).
+
+  ENDLOOP.
+
+  TRY.
+      LO_TOOL_XLS->READ_RESULT(
+        IMPORTING
+          CONTENT = LV_CONTENT ).
+    CATCH CX_ROOT.
+      WRITE: / 'Error generating excel file'.
+      RETURN.
+  ENDTRY.
+
+*--------------------------------------------------------------------*
+* Convert XSTRING to Binary
+*--------------------------------------------------------------------*
+  CALL FUNCTION 'SCMS_XSTRING_TO_BINARY'
+    EXPORTING
+      BUFFER        = LV_CONTENT
+    IMPORTING
+      OUTPUT_LENGTH = LV_BSIZE
+    TABLES
+      BINARY_TAB    = LT_BINARY_CONTENT.
+
+*--------------------------------------------------------------------*
+* Create File in AL11
+*--------------------------------------------------------------------*
+  CONCATENATE P_AL11
+              '\VENDOR_MASTER_'
+              SY-DATUM
+              '.xlsx'
+         INTO LV_FILE.
+
+  OPEN DATASET LV_FILE
+       FOR OUTPUT
+       IN BINARY MODE.
+
+  IF SY-SUBRC <> 0.
+    WRITE: / 'Unable to create file in AL11'.
+    RETURN.
+  ENDIF.
+
+  LOOP AT LT_BINARY_CONTENT INTO DATA(LS_BINARY).
+    TRANSFER LS_BINARY TO LV_FILE.
+  ENDLOOP.
+
+  CLOSE DATASET LV_FILE.
+
+  WRITE: / 'Vendor File Generated Successfully'.
+  WRITE: / 'AL11 File :', LV_FILE.
+  WRITE: / 'Records    :', LINES( I_FINAL ).
+
+ENDFORM.
