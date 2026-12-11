@@ -1,0 +1,3881 @@
+*&---------------------------------------------------------------------*
+*&  Include           ZER_FI_INBOUND1_FRM
+*&---------------------------------------------------------------------*
+*&---------------------------------------------------------------------*
+*&      Form  REFRESH_DATA
+*&---------------------------------------------------------------------*
+FORM refresh_data.
+  REFRESH : it_fi_int_file ,
+            it_fi_inbound  ,
+            it_alv_file_err,
+            it_csks        ,
+            it_excel       ,
+            it_file        ,
+            it_int_file_err,
+            it_lfa1        ,
+            it_ska1        ,
+            it_skat        ,
+            it_skb1        ,
+            it_t012k       .
+
+  CLEAR :   wa_fi_inbound  ,
+            wa_alv_file_err,
+            wa_csks        ,
+            wa_excel       ,
+            wa_fi_int_file ,
+            wa_file        ,
+            wa_file_c      ,
+            wa_int_file_err,
+            wa_lfa1        ,
+            wa_ska1        ,
+            wa_skat        ,
+            wa_skb1        ,
+            wa_t001        ,
+            wa_t012k       ,
+            wa_t100        .
+
+ENDFORM.        "REFRESH_DATA
+*&---------------------------------------------------------------------*
+*&      Form  GET_BASIC_DATA
+*&---------------------------------------------------------------------*
+FORM get_basic_data .
+
+  IF p_cop = 'X'.
+    g_int     = g_cop.
+    g_doctyp  = g_minc_doctyp.
+    g_ftptyp  = 'C'.
+    "--added by prabodh on 01.07.2026
+  ELSEIF p_gld = 'X'.
+    g_int     = g_gld.
+    g_doctyp  = g_gld_doctyp. "GP
+    g_ftptyp  = 'C'.
+    "--added by prabodh on 01.07.2026
+  ELSEIF p_ret = 'X'.
+    g_int     = g_ret.
+    g_doctyp  = g_ret_doctyp.
+    g_ftptyp  = 'M'.
+  ELSEIF a3s_cfg = 'X'.
+    g_int     = g_a3s.
+    g_doctyp  = g_cfg_doctyp.
+    g_ftptyp  = 'C'.
+  ENDIF.
+
+  REFRESH : it_seg_map.
+  SELECT * FROM zet_int_seg_map  INTO TABLE it_seg_map WHERE interface   = 'FIN'.
+  REFRESH : it_t005u.
+  SELECT * FROM t005u INTO TABLE it_t005u WHERE spras = 'E' AND land1 = 'IN'.
+
+  SELECT *
+    FROM zretail_states
+    INTO TABLE it_zretail_states
+    WHERE land1 = 'IN'.
+
+  SELECT * FROM skat INTO TABLE it_skat WHERE spras = sy-langu AND ktopl = 'ABCA'.
+  g_bukrs = 1200.
+  SELECT * FROM skb1 INTO TABLE it_skb1 .
+  SELECT * FROM t012k INTO TABLE it_t012k.
+  IF it_skb1[] IS INITIAL.
+    g_bukrs = 2100.
+    SELECT * FROM skb1 INTO TABLE it_skb1 WHERE bukrs = g_bukrs.
+  ENDIF.
+  SELECT * FROM ska1 INTO TABLE it_ska1 WHERE ktopl = 'ABCA'.
+  SELECT * FROM csks INTO TABLE it_csks WHERE kokrs = '1000'.
+  SELECT * FROM zer_doc_typ INTO TABLE it_doc .
+  SELECT * FROM zin_map INTO TABLE it_map .   "Added by sufyan(09.02.2021)
+  SELECT * FROM setleaf INTO TABLE it_ay_stax_gl WHERE setname = gv_ay_stax_gl.
+  SELECT * FROM zet_validassy INTO TABLE it_valid_asyr.
+
+  SELECT * FROM z6t_int_email INTO TABLE it_fi_pro
+    WHERE ( email_list = 'ZERCORP' OR email_list = 'ZERCORP_CC'
+         OR email_list = 'ZERA3S'  OR email_list = 'ZERA3S_CC'
+         OR email_list = 'ZERRET'  OR email_list = 'ZERRET_CC'
+         or email_list = 'ZERGLD'  OR email_list = 'ZERGLD_CC' ).
+
+
+  IF NOT sy-batch IS INITIAL OR p_ftpbg = 'X'.
+    g_ftpdestftp = g_ftpdest_a.
+  ELSE.
+    g_ftpdestftp = g_ftpdest.
+  ENDIF.
+
+  SELECT *                                    "Added by Vijay 30.04.21
+    FROM zretail_imd_gl
+    INTO TABLE it_imdgl.
+
+
+
+ENDFORM.                    " GET_BASIC_DATA
+****---------------------------------------------------------------------------------------------*
+* " GET_DATA_FROM_FILE
+**------------------------------------------------------------------------------------------------*
+FORM get_data_from_excel USING p_file.
+
+  DATA: v_excel TYPE rlgrap-filename.
+  DATA: v_comp_code TYPE zest_fi_inbound-comp_code,
+        v_line_no   TYPE i.
+  DATA: it_raw TYPE truxs_t_text_data.
+
+  DATA : lv_trans_date     TYPE c LENGTH 10,
+         lv_due_date       TYPE c LENGTH 10,
+         lv_gen_desc11     TYPE c LENGTH 10,
+         lv_trans_date4    TYPE c LENGTH 10,
+         lv_gen_date3      TYPE c LENGTH 10,
+         lv_base_amount    TYPE c LENGTH 18,
+         prev_journal_type TYPE zest_fi_inbound-journal_type,
+         lv_filename       TYPE char64,
+         lv_bukrs          TYPE bukrs,
+         lv_pdate          TYPE budat.
+
+  IF lv_check <> 'X'.
+    v_excel = p_file.
+    file_str = p_file.
+    PERFORM check_file_extn USING p_file.
+
+    v_excel = p_file.
+
+    IF a3s_cfg = 'X'.
+      PERFORM a3s_upload.
+    ELSE.
+      CALL FUNCTION 'ALSM_EXCEL_TO_INTERNAL_TABLE'
+        EXPORTING
+          filename                = v_excel
+          i_begin_col             = '1'
+          i_begin_row             = '2'
+          i_end_col               = '50'
+          i_end_row               = '99999'
+        TABLES
+          intern                  = it_excel
+        EXCEPTIONS
+          inconsistent_parameters = 1
+          upload_ole              = 2
+          OTHERS                  = 3.
+      IF sy-subrc <> 0.
+        PERFORM fill_error_msg USING wa_file 'ZFI_MESSAGES' '111' 'E'
+                                     v_excel '' '' '' ''.
+        STOP.
+      ENDIF.
+
+
+
+      LOOP AT it_excel INTO wa_excel.
+        CASE wa_excel-col.
+          WHEN '1'.
+            wa_file3-comp_code = wa_excel-value.
+          WHEN '2'.
+            wa_file3-co_code = wa_excel-value.
+          WHEN '3'.
+            wa_file3-budget_code = wa_excel-value.
+          WHEN '4'.
+            wa_file3-account_code = wa_excel-value.
+          WHEN '5'.
+            wa_file3-monat = wa_excel-value.
+          WHEN '6'.
+            wa_file3-analysis_code1 = wa_excel-value.
+          WHEN '7'.
+            wa_file3-analysis_code2 = wa_excel-value.
+          WHEN '8'.
+            wa_file3-analysis_code3 = wa_excel-value.
+          WHEN '9'.
+            wa_file3-analysis_code4 = wa_excel-value.
+          WHEN '10'.
+            wa_file3-analysis_code5 = wa_excel-value.
+          WHEN '11'.
+            wa_file3-analysis_code6 = wa_excel-value.
+          WHEN '12'.
+            wa_file3-analysis_code7 = wa_excel-value.
+          WHEN '13'.
+            wa_file3-analysis_code8 = wa_excel-value.
+          WHEN '14'.
+            wa_file3-analysis_code9 = wa_excel-value.
+          WHEN '15'.
+            wa_file3-analysis_code10 = wa_excel-value.
+          WHEN '16'.
+            wa_file3-waers = wa_excel-value.
+          WHEN '17'.
+            wa_file3-debit_credit = wa_excel-value.
+          WHEN '18'.
+            wa_file3-description = wa_excel-value.
+          WHEN '19'.
+            wa_file3-journal_source = wa_excel-value.
+          WHEN '20'.
+            wa_file3-journal_type = wa_excel-value.
+          WHEN '21'.
+            wa_file3-base_amount = wa_excel-value.
+          WHEN '22'.
+            wa_file3-trans_date = wa_excel-value.
+          WHEN '23'.
+            wa_file3-due_date =  wa_excel-value.
+          WHEN '24'.
+            wa_file3-trans_ref = wa_excel-value.
+          WHEN '25'.
+            wa_file3-account_code2 = wa_excel-value.
+          WHEN '26'.
+            wa_file3-account_period3 = wa_excel-value.
+          WHEN '27'.
+            wa_file3-gen_desc = wa_excel-value.
+          WHEN '28'.
+            wa_file3-gen_desc2 = wa_excel-value.
+          WHEN '29'.
+            wa_file3-gen_desc3 = wa_excel-value.
+          WHEN '30'.
+            wa_file3-gen_desc4 = wa_excel-value.
+          WHEN '31'.
+            wa_file3-gen_desc5 = wa_excel-value.
+          WHEN '32'.
+            wa_file3-gen_desc6 = wa_excel-value.
+          WHEN '33'.
+            wa_file3-gen_desc7 = wa_excel-value.
+          WHEN '34'.
+            wa_file3-gen_desc8 = wa_excel-value.
+          WHEN '35'.
+            wa_file3-gen_desc9 = wa_excel-value.
+          WHEN '36'.
+            wa_file3-gen_desc10 = wa_excel-value.
+          WHEN '37'.
+            wa_file3-gen_desc11 =  wa_excel-value.                            .
+          WHEN '38'.
+            wa_file3-gen_desc12 = wa_excel-value.
+          WHEN '39'.
+            wa_file3-gen_desc13 = wa_excel-value.
+          WHEN '40'.
+            wa_file3-gen_desc14 = wa_excel-value.
+          WHEN '41'.
+            wa_file3-gen_desc15 = wa_excel-value.
+          WHEN '42'.
+            wa_file3-gen_desc16 = wa_excel-value.
+          WHEN '43'.
+            wa_file3-gen_desc17 = wa_excel-value.
+          WHEN '44'.
+            wa_file3-gen_desc18 = wa_excel-value.
+          WHEN '45'.
+            wa_file3-gen_desc19 = wa_excel-value.
+          WHEN '46'.
+            wa_file3-gen_desc20 = wa_excel-value.
+          WHEN '47'.
+            wa_file3-gen_date1 = wa_excel-value.
+          WHEN '48'.
+            wa_file3-trans_date4 = wa_excel-value.
+          WHEN '49'.
+            wa_file3-gen_date3 = wa_excel-value.
+        ENDCASE.
+        AT END OF row.
+          APPEND wa_file3 TO it_file3.
+          CLEAR wa_file3.
+        ENDAT.
+      ENDLOOP.
+
+
+      LOOP AT it_file3 INTO wa_file3.
+
+        MOVE-CORRESPONDING wa_file3 TO wa_data.
+
+        lv_trans_date  =  wa_data-trans_date.
+        lv_due_date    =  wa_data-due_date.
+        lv_gen_desc11  =  wa_data-gen_desc11.
+        lv_trans_date4 =  wa_data-trans_date4.
+        lv_gen_date3   =  wa_data-gen_date3.
+
+        PERFORM date_internal USING lv_trans_date CHANGING  wa_data-trans_date.
+        PERFORM date_internal USING lv_due_date CHANGING    wa_data-due_date.
+        PERFORM date_internal USING lv_gen_desc11 CHANGING  wa_data-gen_desc11.
+        PERFORM date_internal USING lv_trans_date4 CHANGING wa_data-trans_date4.
+        PERFORM date_internal USING lv_gen_date3 CHANGING   wa_data-gen_date3.
+
+        IF wa_data-gen_desc13 IS INITIAL.
+          wa_data-gen_desc13 = wa_fi_int_file-file_name = p_file.
+        ENDIF.
+
+        v_line_no = v_line_no + 1.
+        wa_data-file_line_no = v_line_no.
+        prev_journal_type = wa_data-journal_type.
+
+*        IF WA_DATA-ANALYSIS_CODE6 = 'C AND IB'.
+*          WA_DATA-ANALYSIS_CODE6 = 'C&IB'.
+*        ENDIF.   "commented by sufyan(02.09.2021)
+
+        READ TABLE it_map INTO wa_map WITH KEY zdoc_typ = wa_data-journal_type  "added by sufyan(02.09.2021) for ac6
+                                                     zac6 = wa_data-analysis_code6.
+        IF sy-subrc = 0.
+          wa_data-analysis_code6 = wa_map-zrac6.
+        ELSE.
+          wa_data-analysis_code6 = wa_data-analysis_code6.
+        ENDIF.
+
+        READ TABLE it_map INTO wa_map WITH KEY zdoc_typ = wa_data-journal_type  "added by sufyan(02.09.2021) for ac7
+                                                     zac7 = wa_data-analysis_code7.
+        IF sy-subrc = 0.
+          wa_data-analysis_code7 = wa_map-zrac7.
+        ELSE.
+          wa_data-analysis_code7 = wa_data-analysis_code7.
+        ENDIF.
+
+        CLEAR : wa_t005u,lv_bland.
+        CONDENSE : wa_data-gen_desc.
+        lv_bland = wa_data-gen_desc.
+
+        CLEAR :lv_length.
+        lv_length = strlen( lv_bland ).
+
+        IF lv_length < 2.
+          IF a3s_cfg = 'X' AND lv_bland < 10.
+            CONCATENATE '0' lv_bland INTO lv_bland.
+          ENDIF.
+
+          IF p_cop = 'X' AND lv_bland < 10.
+            CONCATENATE '0' lv_bland INTO lv_bland.
+          ENDIF.
+          "--added by prabodh on 01.07.2026
+          IF p_gld = 'X' AND lv_bland < 10.
+            CONCATENATE '0' lv_bland INTO lv_bland.
+          ENDIF.
+          "--added by prabodh on 01.07.2026
+
+*          IF P_RET = 'X' AND LV_BLAND < 10.                    "Commented By Vijay Gupta 29/01/2020
+*            CONCATENATE '0' LV_BLAND INTO LV_BLAND.
+*          ENDIF.
+
+        ENDIF.
+
+**********************Added By Vijay Gupta 29/01/2020
+        IF p_ret = 'X'.
+
+          CLEAR wa_zretail_states.
+          READ TABLE it_zretail_states INTO wa_zretail_states
+                                        WITH KEY gst_s_c_l = wa_data-gen_desc.
+          IF sy-subrc EQ 0.
+            CLEAR lv_bland.
+            lv_bland = wa_zretail_states-region.
+          ENDIF.
+        ENDIF.
+
+**************************
+
+        READ TABLE it_t005u INTO wa_t005u WITH KEY land1 = 'IN' bland = lv_bland.
+        IF sy-subrc IS INITIAL.
+          CLEAR : wa_data-gen_desc.
+          wa_data-gen_desc  = wa_t005u-bezei.
+        ENDIF.
+
+        "Added by Vijay 06/11/23   "To get fiscal year so as to fetch entries from bkpf table based on fiscal year
+        IF p_ret = 'X'.
+
+          lv_bukrs = wa_data-comp_code.
+          lv_pdate = wa_data-trans_date4.
+          CALL FUNCTION 'BAPI_COMPANYCODE_GET_PERIOD'
+            EXPORTING
+              companycodeid = lv_bukrs
+              posting_date  = lv_pdate
+            IMPORTING
+              fiscal_year   = v_fiscyear
+              fiscal_period = v_fiscperiod.
+
+          CLEAR : lv_bukrs,lv_pdate.
+        ELSE.
+          lv_bukrs = wa_data-comp_code.
+          lv_pdate = wa_data-trans_date4.
+
+          CALL FUNCTION 'BAPI_COMPANYCODE_GET_PERIOD'
+            EXPORTING
+              companycodeid = lv_bukrs
+              posting_date  = lv_pdate
+            IMPORTING
+              fiscal_year   = v_fiscyear
+              fiscal_period = v_fiscperiod.
+
+          CLEAR : lv_bukrs,lv_pdate.
+        ENDIF.
+        gw_gjahr-gjahr = v_fiscyear.
+        APPEND gw_gjahr TO gt_gjahr.
+        CLEAR gw_gjahr.
+        IF lv_filename IS INITIAL.
+          lv_filename = wa_data-gen_desc13.
+        ENDIF.
+        "
+
+        APPEND wa_data TO it_data.
+        CLEAR wa_data.
+
+      ENDLOOP.
+
+    ENDIF.
+
+    PERFORM get_filename USING v_excel
+                      CHANGING gv_file_name_wo_path.
+
+    CLEAR: g_minacs_jv_no, v_line_no.
+    v_line_no = 1.
+
+
+    CLEAR wa_data.
+    LOOP AT it_data INTO wa_data.
+      wa_file-comp_code            =         wa_data-comp_code        .
+      wa_file-co_code              =         wa_data-co_code          .
+      wa_file-budget_code          =         wa_data-budget_code      .
+      wa_file-account_code         =         wa_data-account_code     .
+      wa_file-monat                =         wa_data-monat            .
+      wa_file-analysis_code1       =         wa_data-analysis_code1   .
+      wa_file-analysis_code2       =         wa_data-analysis_code2   .
+      wa_file-analysis_code3       =         wa_data-analysis_code3   .
+      wa_file-analysis_code4       =         wa_data-analysis_code4   .
+      wa_file-analysis_code5       =         wa_data-analysis_code5   .
+      wa_file-analysis_code6       =         wa_data-analysis_code6   .
+      wa_file-analysis_code7       =         wa_data-analysis_code7   .
+      wa_file-analysis_code8       =         wa_data-analysis_code8   .
+      wa_file-analysis_code9       =         wa_data-analysis_code9   .
+      wa_file-analysis_code10      =         wa_data-analysis_code10  .
+      wa_file-waers                =         wa_data-waers            .
+      wa_file-debit_credit         =         wa_data-debit_credit     .
+      wa_file-description          =         wa_data-description      .
+      wa_file-journal_source       =         wa_data-journal_source   .
+      wa_file-journal_type         =         wa_data-journal_type     .
+      wa_file-base_amount          =         wa_data-base_amount      .
+      wa_file-trans_date           =         wa_data-trans_date       .
+      wa_file-due_date             =         wa_data-due_date         .
+      wa_file-trans_ref            =         wa_data-trans_ref        .
+      wa_file-account_code2        =         wa_data-account_code2    .
+      wa_file-account_period3      =         wa_data-account_period3  .
+      wa_file-gen_desc             =         wa_data-gen_desc         .
+      wa_file-gen_desc2            =         wa_data-gen_desc2        .
+      wa_file-gen_desc3            =         wa_data-gen_desc3        .
+      wa_file-gen_desc4            =         wa_data-gen_desc4        .
+      wa_file-gen_desc5            =         wa_data-gen_desc5        .
+      wa_file-gen_desc6            =         wa_data-gen_desc6        .
+      wa_file-gen_desc7            =         wa_data-gen_desc7        .
+      wa_file-gen_desc8            =         wa_data-gen_desc8        .
+      wa_file-gen_desc9            =         wa_data-gen_desc9        .
+      wa_file-gen_desc10           =         wa_data-gen_desc10       .
+      wa_file-gen_desc11           =         wa_data-gen_desc11       .
+      wa_file-gen_desc12           =         wa_data-gen_desc12       .
+      wa_file-gen_desc13           =         wa_data-gen_desc13       .
+      wa_file-gen_desc14           =         wa_data-gen_desc14       .
+      wa_file-gen_desc15           =         wa_data-gen_desc15       .
+      wa_file-gen_desc16           =         wa_data-gen_desc16       .
+      wa_file-gen_desc17           =         wa_data-gen_desc17       .
+      wa_file-gen_desc18           =         wa_data-gen_desc18       .
+      wa_file-gen_desc19           =         wa_data-gen_desc19       .
+      wa_file-gen_desc20           =         wa_data-gen_desc20       .
+      wa_file-gen_date1            =         wa_data-gen_date1        .
+      wa_file-trans_date4          =         wa_data-trans_date4      .
+      wa_file-gen_date3            =         wa_data-gen_date3        .
+      wa_file-file_line_no         =         wa_data-file_line_no     .
+
+
+*      IF WA_DATA-ANALYSIS_CODE6 = 'C AND IB'.
+*        WA_DATA-ANALYSIS_CODE6 = 'C&IB'.
+*      ENDIF.
+*
+*      IF WA_FILE-ANALYSIS_CODE6 = 'C AND IB'.
+*        WA_FILE-ANALYSIS_CODE6 = 'C&IB'.
+*      ENDIF.
+*
+*      IF WA_FILE-ANALYSIS_CODE6 = 'Structured Finance'.
+*        WA_FILE-ANALYSIS_CODE6 = 'Struc Fin'.
+*      ELSEIF WA_FILE-ANALYSIS_CODE6 = 'Project Finance'.
+*        WA_FILE-ANALYSIS_CODE6  = 'Proj Fin'.
+*      ELSEIF WA_FILE-ANALYSIS_CODE6 = 'Supply Chain'.
+*        WA_FILE-ANALYSIS_CODE6  = 'Supply Chn'.
+*      ENDIF.   "commented by sufyan(02.09.2021) not required as already read above through custom table
+
+
+
+      IF wa_file-gen_desc13 IS INITIAL.
+        wa_file-gen_desc13 = wa_fi_int_file-file_name = gv_file_name_wo_path.
+      ENDIF.
+
+      IF lv_filename IS INITIAL.
+        lv_filename = wa_data-gen_desc13.
+      ENDIF.
+
+      APPEND wa_file TO it_file.
+      CLEAR: wa_file, wa_data.
+
+
+
+    ENDLOOP.
+
+*    wa_fi_int_file-file_name = gv_file_name_wo_path.
+    TRANSLATE lv_filename TO UPPER CASE.
+    wa_fi_int_file-file_name = lv_filename.
+    wa_fi_int_file-bukrs     = wa_bukrs_map-bukrs.
+    wa_fi_int_file-interface = g_int.
+    APPEND wa_fi_int_file TO it_fi_int_file.
+
+    "added by vijay 06/11/23
+    SORT gt_gjahr BY gjahr.
+    DELETE ADJACENT DUPLICATES FROM gt_gjahr COMPARING gjahr.
+    IF gt_gjahr IS NOT INITIAL.
+      SELECT bktxt
+             cpudt
+             cputm
+             usnam
+        FROM bkpf
+        INTO TABLE gt_bkpf
+        FOR ALL ENTRIES IN gt_gjahr
+        WHERE bukrs = cs_1200
+          AND bktxt = wa_fi_int_file-file_name
+          AND gjahr = gt_gjahr-gjahr
+          AND blart IN (cs_zf,cs_zt).
+    ENDIF.
+    "
+
+  ENDIF.
+ENDFORM.                    " GET_DATA_FROM_FILE
+*&---------------------------------------------------------------------*
+*&      Form  UPDATE_FILE_DATA_TABLE
+*&---------------------------------------------------------------------*
+FORM update_db_data.
+  IF p_test IS INITIAL.
+
+    DATA : lv_filename TYPE c LENGTH 64.
+
+
+    IF p_ftp IS NOT INITIAL.
+      APPEND LINES OF it_int_file_err TO it_alv_file_err.
+      REFRESH: it_int_file_err[] .
+      it_int_file_err[]  = it_alv_file_err[] .
+
+      lv_filename = file_name1.
+    ELSE.
+      lv_filename = gv_file_name_wo_path.
+    ENDIF.
+
+
+
+
+    IF p_cop IS NOT INITIAL.
+
+      g_sy_uname = sy-uname.
+      g_sy_uzeit = sy-uzeit.
+      g_sy_datum = sy-datum.
+
+
+*    IF NOT IT_FI_INT_FILE[] IS INITIAL.
+      SORT it_int_file_err BY type.
+      LOOP AT it_fi_int_file ASSIGNING <fs_fil>.
+        READ TABLE it_int_file_err INTO wa_int_file_err
+                          WITH KEY  type      = 'E' BINARY SEARCH.
+        IF sy-subrc = 0.
+          <fs_fil>-file_status = 'FAIL'.
+          CLEAR gv_file.
+          IF sy-mandt EQ '300'.
+            IF gv_file IS NOT INITIAL.
+              CONCATENATE patho1 file_name1 INTO gv_file.
+              OPEN DATASET gv_file FOR OUTPUT IN TEXT MODE ENCODING DEFAULT.
+              PERFORM data_transfer.
+              CLOSE DATASET gv_file.
+            ELSE.
+              IF sy-sysid EQ 'AET'.
+                CONCATENATE '\\10.21.35.53\FinnOne\Error\' lv_filename INTO gv_file.
+              ELSE.
+                CONCATENATE '\\10.1.62.154\FinnOne\Error\' lv_filename INTO gv_file.
+              ENDIF.
+              OPEN DATASET gv_file FOR OUTPUT IN TEXT MODE ENCODING DEFAULT.
+              PERFORM data_transfer.
+              CLOSE DATASET gv_file.
+
+              IF sy-sysid EQ 'AET'.
+                CONCATENATE '\\10.21.35.53\FinnOne\Input\' lv_filename INTO gv_file.
+                DELETE DATASET gv_file.
+
+              ELSE.
+                CONCATENATE '\\10.1.62.154\FinnOne\Input\' lv_filename INTO gv_file.
+                DELETE DATASET gv_file.
+              ENDIF.
+
+            ENDIF.
+          ENDIF.
+
+        ELSE.
+
+          <fs_fil>-file_status = 'PASS'.
+          CLEAR gv_file.
+          IF sy-mandt EQ '300' .
+            IF gv_file IS NOT INITIAL.
+              CONCATENATE patho2 file_name1 INTO gv_file.
+              OPEN DATASET gv_file FOR OUTPUT IN TEXT MODE ENCODING DEFAULT.
+              PERFORM data_transfer.
+              CLOSE DATASET gv_file.
+            ELSE.
+              IF sy-sysid EQ 'AET'.
+                CONCATENATE '\\10.21.35.53\FinnOne\Sucess\' lv_filename INTO gv_file.
+
+              ELSE.
+                CONCATENATE '\\10.1.62.154\FinnOne\Sucess\' lv_filename INTO gv_file.
+              ENDIF.
+              OPEN DATASET gv_file FOR OUTPUT IN TEXT MODE ENCODING DEFAULT.
+              PERFORM data_transfer.
+              CLOSE DATASET gv_file.
+
+              IF sy-sysid EQ 'AET'.
+                CONCATENATE '\\10.21.35.53\FinnOne\Input\' lv_filename INTO gv_file.
+                DELETE DATASET gv_file.
+
+              ELSE.
+                CONCATENATE '\\10.1.62.154\FinnOne\Input\' lv_filename INTO gv_file.
+                DELETE DATASET gv_file.
+              ENDIF.
+
+            ENDIF.
+          ENDIF.
+
+        ENDIF.
+        TRANSLATE <fs_fil>-file_name TO UPPER CASE.
+        <fs_fil>-cruser = g_sy_uname.
+        <fs_fil>-dcrdat = g_sy_datum.
+        <fs_fil>-tcrtim = g_sy_uzeit.
+      ENDLOOP.
+      MODIFY zet_fi_int_file FROM TABLE it_fi_int_file.
+*    ENDIF.
+      IF NOT it_int_file_err[] IS INITIAL.
+        LOOP AT it_int_file_err ASSIGNING <fs_err>.
+          <fs_err>-cruser = g_sy_uname.
+          <fs_err>-dcrdat = g_sy_datum.
+          <fs_err>-tcrtim = g_sy_uzeit.
+        ENDLOOP.
+
+        MODIFY zet_int_file_err FROM TABLE it_int_file_err.
+      ENDIF.
+
+
+      IF NOT it_fi_inbound[] IS INITIAL.
+        LOOP AT it_fi_inbound ASSIGNING <fs_inb>.
+          TRANSLATE <fs_inb>-file_name TO UPPER CASE.
+          <fs_inb>-cruser = g_sy_uname.
+          <fs_inb>-dcrdat = g_sy_datum.
+          <fs_inb>-tcrtim = g_sy_uzeit.
+        ENDLOOP.
+        MODIFY zfi_t0007 FROM TABLE it_fi_inbound.
+      ENDIF.
+      "--soc by prabodh on 01.07.2026
+    ELSEIF p_gld IS NOT INITIAL.  "FOR GOLD
+
+      g_sy_uname = sy-uname.
+      g_sy_uzeit = sy-uzeit.
+      g_sy_datum = sy-datum.
+
+
+*    IF NOT IT_FI_INT_FILE[] IS INITIAL.
+      SORT it_int_file_err BY type.
+      LOOP AT it_fi_int_file ASSIGNING <fs_fil>.
+        READ TABLE it_int_file_err INTO wa_int_file_err
+                          WITH KEY  type      = 'E' BINARY SEARCH.
+        IF sy-subrc = 0.
+          <fs_fil>-file_status = 'FAIL'.
+          CLEAR gv_file.
+          IF sy-mandt EQ '300'.
+            IF gv_file IS NOT INITIAL.
+              CONCATENATE patho1 file_name1 INTO gv_file.
+              OPEN DATASET gv_file FOR OUTPUT IN TEXT MODE ENCODING DEFAULT.
+              PERFORM data_transfer.
+              CLOSE DATASET gv_file.
+            ELSE.
+              IF sy-sysid EQ 'AET'.
+*                CONCATENATE '\\10.21.35.53\FinnOne\Error\' lv_filename INTO gv_file.
+*                CONCATENATE '\\10.21.35.53\A3S\Error\' lv_filename INTO gv_file.
+                CONCATENATE 'F:\Gold loan\failure\' lv_filename INTO gv_file.
+              ELSE.
+*                CONCATENATE '\\10.1.62.154\FinnOne\Error\' lv_filename INTO gv_file.
+*                CONCATENATE '\\10.1.62.154\A3S\Error\' lv_filename INTO gv_file.
+                CONCATENATE 'E:\Gold Loan\Failure\' lv_filename INTO gv_file.
+              ENDIF.
+              OPEN DATASET gv_file FOR OUTPUT IN TEXT MODE ENCODING DEFAULT.
+              PERFORM data_transfer.
+              CLOSE DATASET gv_file.
+
+              IF sy-sysid EQ 'AET'.
+*                CONCATENATE '\\10.21.35.53\FinnOne\Input\' lv_filename INTO gv_file.
+*                CONCATENATE '\\10.21.35.53\A3S\Input\' lv_filename INTO gv_file.
+                CONCATENATE 'F:\Gold loan\Input\' lv_filename INTO gv_file.
+                CONCATENATE '' lv_filename INTO gv_file.
+                DELETE DATASET gv_file.
+
+              ELSE.
+*                CONCATENATE '\\10.1.62.154\FinnOne\Input\' lv_filename INTO gv_file.
+*                CONCATENATE '\\10.1.62.154\A3S\Input\' lv_filename INTO gv_file.
+                CONCATENATE 'E:\Gold Loan\Input\' lv_filename INTO gv_file.
+                DELETE DATASET gv_file.
+              ENDIF.
+
+            ENDIF.
+          ENDIF.
+
+        ELSE.
+
+          <fs_fil>-file_status = 'PASS'.
+          CLEAR gv_file.
+          IF sy-mandt EQ '300' .
+            IF gv_file IS NOT INITIAL.
+              CONCATENATE patho2 file_name1 INTO gv_file.
+              OPEN DATASET gv_file FOR OUTPUT IN TEXT MODE ENCODING DEFAULT.
+              PERFORM data_transfer.
+              CLOSE DATASET gv_file.
+            ELSE.
+              IF sy-sysid EQ 'AET'.
+*                CONCATENATE '\\10.21.35.53\FinnOne\Sucess\' lv_filename INTO gv_file.
+*                CONCATENATE '\\10.21.35.53\A3S\Sucess\' lv_filename INTO gv_file.
+                CONCATENATE 'F:\Gold loan\Success\' lv_filename INTO gv_file.
+
+              ELSE.
+*                CONCATENATE '\\10.1.62.154\FinnOne\Sucess\' lv_filename INTO gv_file.
+*                CONCATENATE '\\10.1.62.154\A3S\Sucess\' lv_filename INTO gv_file.
+                CONCATENATE 'E:\Gold Loan\success\' lv_filename INTO gv_file.
+              ENDIF.
+              OPEN DATASET gv_file FOR OUTPUT IN TEXT MODE ENCODING DEFAULT.
+              PERFORM data_transfer.
+              CLOSE DATASET gv_file.
+
+              IF sy-sysid EQ 'AET'.
+*                CONCATENATE '\\10.21.35.53\FinnOne\Input\' lv_filename INTO gv_file.
+*                CONCATENATE '\\10.21.35.53\A3S\Input\' lv_filename INTO gv_file.
+                CONCATENATE 'F:\Gold loan\Input\' lv_filename INTO gv_file.
+                DELETE DATASET gv_file.
+
+              ELSE.
+*                CONCATENATE '\\10.1.62.154\FinnOne\Input\' lv_filename INTO gv_file.
+*                CONCATENATE '\\10.1.62.154\A3S\Input\' lv_filename INTO gv_file.
+                CONCATENATE 'E:\Gold Loan\Input\' lv_filename INTO gv_file.
+                DELETE DATASET gv_file.
+              ENDIF.
+
+            ENDIF.
+          ENDIF.
+
+        ENDIF.
+        TRANSLATE <fs_fil>-file_name TO UPPER CASE.
+        <fs_fil>-cruser = g_sy_uname.
+        <fs_fil>-dcrdat = g_sy_datum.
+        <fs_fil>-tcrtim = g_sy_uzeit.
+      ENDLOOP.
+      MODIFY zet_fi_int_file FROM TABLE it_fi_int_file.
+*    ENDIF.
+      IF NOT it_int_file_err[] IS INITIAL.
+        LOOP AT it_int_file_err ASSIGNING <fs_err>.
+          <fs_err>-cruser = g_sy_uname.
+          <fs_err>-dcrdat = g_sy_datum.
+          <fs_err>-tcrtim = g_sy_uzeit.
+        ENDLOOP.
+
+        MODIFY zet_int_file_err FROM TABLE it_int_file_err.
+      ENDIF.
+
+
+      IF NOT it_fi_inbound[] IS INITIAL.
+        LOOP AT it_fi_inbound ASSIGNING <fs_inb>.
+          TRANSLATE <fs_inb>-file_name TO UPPER CASE.
+          <fs_inb>-cruser = g_sy_uname.
+          <fs_inb>-dcrdat = g_sy_datum.
+          <fs_inb>-tcrtim = g_sy_uzeit.
+        ENDLOOP.
+        MODIFY zfi_t0007 FROM TABLE it_fi_inbound.
+      ENDIF.
+      "--eoc by prabodh on 01.07.2026
+    ELSEIF p_ret IS NOT INITIAL.                 "FOR RETAIL
+
+      g_sy_uname = sy-uname.
+      g_sy_uzeit = sy-uzeit.
+      g_sy_datum = sy-datum.
+
+
+*    IF NOT IT_FI_INT_FILE[] IS INITIAL.
+      SORT it_int_file_err BY type.
+      LOOP AT it_fi_int_file ASSIGNING <fs_fil>.
+        READ TABLE it_int_file_err INTO wa_int_file_err
+                          WITH KEY type      = 'E' BINARY SEARCH.
+        IF sy-subrc = 0.
+          <fs_fil>-file_status = 'FAIL'.
+          CLEAR gv_file.
+          IF sy-mandt EQ '300'.
+            IF gv_file IS NOT INITIAL.
+              CONCATENATE patho1 file_name1 INTO gv_file.
+              OPEN DATASET gv_file FOR OUTPUT IN TEXT MODE ENCODING DEFAULT.
+              PERFORM data_transfer.
+              CLOSE DATASET gv_file.
+            ELSE.
+              IF sy-sysid EQ 'AET'.
+                CONCATENATE '\\10.21.35.53\FinnOne\Retail Error\' lv_filename INTO gv_file.
+              ELSE.
+*                CONCATENATE '\\10.1.62.154\FinnOne\Retail Error\' <FS_FIL>-FILE_NAME INTO GV_FILE.
+                CONCATENATE 'D:\FinnOne\Retail Error\' lv_filename INTO gv_file.
+              ENDIF.
+              OPEN DATASET gv_file FOR OUTPUT IN TEXT MODE ENCODING DEFAULT.
+              PERFORM data_transfer.
+              CLOSE DATASET gv_file.
+
+              IF sy-sysid EQ 'AET'.
+                CONCATENATE '\\10.21.35.53\FinnOne\Retail Input\'  lv_filename INTO gv_file.
+                DELETE DATASET gv_file.
+
+              ELSE.
+*                CONCATENATE '\\10.1.62.154\FinnOne\Retail Input\' <FS_FIL>-FILE_NAME INTO GV_FILE.
+                CONCATENATE 'D:\FinnOne\Retail Input\' lv_filename INTO gv_file.
+                DELETE DATASET gv_file.
+              ENDIF.
+            ENDIF.
+          ENDIF.
+
+        ELSE.
+
+          <fs_fil>-file_status = 'PASS'.
+          CLEAR gv_file.
+          IF sy-mandt EQ '300' .
+            IF gv_file IS NOT INITIAL.
+              CONCATENATE patho2 file_name1 INTO gv_file.
+              OPEN DATASET gv_file FOR OUTPUT IN TEXT MODE ENCODING DEFAULT.
+              PERFORM data_transfer.
+              CLOSE DATASET gv_file.
+            ELSE.
+              IF sy-sysid EQ 'AET'.
+                CONCATENATE '\\10.21.35.53\FinnOne\Retail Sucess\' lv_filename INTO gv_file.
+              ELSE.
+*                CONCATENATE '\\10.1.62.154\FinnOne\Retail Sucess\' <FS_FIL>-FILE_NAME INTO GV_FILE.
+                CONCATENATE 'D:\FinnOne\Retail Sucess\' lv_filename INTO gv_file.
+              ENDIF.
+              OPEN DATASET gv_file FOR OUTPUT IN TEXT MODE ENCODING DEFAULT.
+              PERFORM data_transfer.
+              CLOSE DATASET gv_file.
+
+              IF sy-sysid EQ 'AET'.
+                CONCATENATE '\\10.21.35.53\FinnOne\Retail Input\'  lv_filename INTO gv_file.
+                DELETE DATASET gv_file.
+
+              ELSE.
+*                CONCATENATE '\\10.1.62.154\FinnOne\Retail Input\' <FS_FIL>-FILE_NAME INTO GV_FILE.
+                CONCATENATE 'D:\FinnOne\Retail Input\' lv_filename INTO gv_file.
+                DELETE DATASET gv_file.
+              ENDIF.
+
+
+            ENDIF.
+          ENDIF.
+
+        ENDIF.
+        TRANSLATE <fs_fil>-file_name TO UPPER CASE.
+        <fs_fil>-cruser = g_sy_uname.
+        <fs_fil>-dcrdat = g_sy_datum.
+        <fs_fil>-tcrtim = g_sy_uzeit.
+      ENDLOOP.
+      MODIFY zet_fi_int_file FROM TABLE it_fi_int_file.
+*    ENDIF.
+      IF NOT it_int_file_err[] IS INITIAL.
+        LOOP AT it_int_file_err ASSIGNING <fs_err>.
+          <fs_err>-cruser = g_sy_uname.
+          <fs_err>-dcrdat = g_sy_datum.
+          <fs_err>-tcrtim = g_sy_uzeit.
+        ENDLOOP.
+
+        MODIFY zet_int_file_err FROM TABLE it_int_file_err.
+      ENDIF.
+
+      IF NOT it_fi_inbound[] IS INITIAL.
+        LOOP AT it_fi_inbound ASSIGNING <fs_inb>.
+          TRANSLATE <fs_inb>-file_name TO UPPER CASE.
+          <fs_inb>-cruser = g_sy_uname.
+          <fs_inb>-dcrdat = g_sy_datum.
+          <fs_inb>-tcrtim = g_sy_uzeit.
+        ENDLOOP.
+        MODIFY zfi_t0007 FROM TABLE it_fi_inbound.
+      ENDIF.
+
+
+
+
+
+
+
+    ELSEIF a3s_cfg IS NOT INITIAL.
+      g_sy_uname = sy-uname.
+      g_sy_uzeit = sy-uzeit.
+      g_sy_datum = sy-datum.
+
+
+*    IF NOT IT_FI_INT_FILE[] IS INITIAL.
+      SORT it_int_file_err BY type.
+      LOOP AT it_fi_int_file ASSIGNING <fs_fil>.
+        READ TABLE it_int_file_err INTO wa_int_file_err
+                          WITH KEY  type      = 'E' BINARY SEARCH.
+        IF sy-subrc = 0.
+          <fs_fil>-file_status = 'FAIL'.
+          CLEAR gv_file.
+          IF sy-mandt EQ '300'.
+            IF gv_file IS NOT INITIAL.
+              CONCATENATE patho1 file_name1 INTO gv_file.
+              OPEN DATASET gv_file FOR OUTPUT IN TEXT MODE ENCODING DEFAULT.
+              PERFORM data_transfer.
+              CLOSE DATASET gv_file.
+            ELSE.
+              IF sy-sysid EQ 'AET'.
+                CONCATENATE '\\10.21.35.53\A3S\Error\' lv_filename INTO gv_file.
+              ELSE.
+                CONCATENATE '\\10.1.62.154\A3S\Error\' lv_filename INTO gv_file.
+              ENDIF.
+              OPEN DATASET gv_file FOR OUTPUT IN TEXT MODE ENCODING DEFAULT.
+              PERFORM data_transfer.
+              CLOSE DATASET gv_file.
+
+              IF sy-sysid EQ 'AET'.
+                CONCATENATE '\\10.21.35.53\A3S\Input\'  lv_filename INTO gv_file.
+                DELETE DATASET gv_file.
+
+              ELSE.
+                CONCATENATE '\\10.1.62.154\A3S\Input\' lv_filename INTO gv_file.
+                DELETE DATASET gv_file.
+              ENDIF.
+            ENDIF.
+          ENDIF.
+
+        ELSE.
+
+          <fs_fil>-file_status = 'PASS'.
+          CLEAR gv_file.
+          IF sy-mandt EQ '300' .
+            IF gv_file IS NOT INITIAL.
+              CONCATENATE patho2 file_name1 INTO gv_file.
+              OPEN DATASET gv_file FOR OUTPUT IN TEXT MODE ENCODING DEFAULT.
+              PERFORM data_transfer.
+              CLOSE DATASET gv_file.
+            ELSE.
+              IF sy-sysid EQ 'AET'.
+                CONCATENATE '\\10.21.35.53\A3S\Sucess\' lv_filename INTO gv_file.
+              ELSE.
+                CONCATENATE '\\10.1.62.154\A3S\Sucess\' lv_filename INTO gv_file.
+              ENDIF.
+              OPEN DATASET gv_file FOR OUTPUT IN TEXT MODE ENCODING DEFAULT.
+              PERFORM data_transfer.
+              CLOSE DATASET gv_file.
+
+              IF sy-sysid EQ 'AET'.
+                CONCATENATE '\\10.21.35.53\A3S\Input\'  lv_filename INTO gv_file.
+                DELETE DATASET gv_file.
+
+              ELSE.
+                CONCATENATE '\\10.1.62.154\A3S\Input\' lv_filename INTO gv_file.
+                DELETE DATASET gv_file.
+              ENDIF.
+
+
+            ENDIF.
+          ENDIF.
+
+        ENDIF.
+        TRANSLATE <fs_fil>-file_name TO UPPER CASE.
+        <fs_fil>-cruser = g_sy_uname.
+        <fs_fil>-dcrdat = g_sy_datum.
+        <fs_fil>-tcrtim = g_sy_uzeit.
+      ENDLOOP.
+      MODIFY zet_fi_int_file FROM TABLE it_fi_int_file.
+*    ENDIF.
+      IF NOT it_int_file_err[] IS INITIAL.
+        LOOP AT it_int_file_err ASSIGNING <fs_err>.
+          <fs_err>-cruser = g_sy_uname.
+          <fs_err>-dcrdat = g_sy_datum.
+          <fs_err>-tcrtim = g_sy_uzeit.
+        ENDLOOP.
+
+        MODIFY zet_int_file_err FROM TABLE it_int_file_err.
+      ENDIF.
+
+
+      IF NOT it_fi_inbound[] IS INITIAL.
+        LOOP AT it_fi_inbound ASSIGNING <fs_inb>.
+          TRANSLATE <fs_inb>-file_name TO UPPER CASE.
+          <fs_inb>-cruser = g_sy_uname.
+          <fs_inb>-dcrdat = g_sy_datum.
+          <fs_inb>-tcrtim = g_sy_uzeit.
+        ENDLOOP.
+        MODIFY zfi_t0007 FROM TABLE it_fi_inbound.
+      ENDIF.
+
+
+    ENDIF.
+  ENDIF.
+
+  IF p_ftp = 'X'.
+    APPEND LINES OF it_int_file_err TO it_alv_file_err.
+    CLEAR :it_int_file_err.
+    APPEND LINES OF it_alv_file_err TO  it_int_file_err.
+  ENDIF.
+
+ENDFORM.                    " UPDATE_DB_DATA
+*&---------------------------------------------------------------------*
+*&      Form  PROCESS_FILE
+*&---------------------------------------------------------------------*
+FORM process_file  USING pwa_fi_int_file STRUCTURE zet_fi_int_file
+                         p_testrun.
+  DATA: tit_file TYPE TABLE OF zest_fi_inbound,
+        pwa_file TYPE zest_fi_inbound,
+        twa_file TYPE zest_fi_inbound.
+*  DATA: L_CNT TYPE I.
+  DATA: v_hb_flag TYPE c.
+
+  SORT it_file BY gen_desc13 gen_desc15 journal_type gen_desc14.
+
+  REFRESH : tit_file[].
+  tit_file[] = it_file[].
+  REFRESH it_file[].
+
+  LOOP AT tit_file INTO pwa_file.
+    COLLECT pwa_file INTO it_file .
+    CLEAR : pwa_file.
+  ENDLOOP.
+
+  it_file1[] = it_file[].
+  it_filet[] = it_file[].
+
+  SORT it_file1 BY analysis_code10 trans_date trans_date4 ASCENDING.
+  SORT it_filet BY analysis_code10 trans_date trans_date4 ASCENDING.
+  SORT tit_file BY analysis_code10 trans_date trans_date4 ASCENDING.
+
+  DELETE ADJACENT DUPLICATES FROM it_file1 COMPARING analysis_code10 trans_date trans_date4 .
+
+  SORT it_file1 BY gen_desc13 gen_desc15 journal_type gen_desc14.
+
+
+  LOOP AT it_file1 INTO wa_file.
+
+*    CHECK WA_FILE-BASE_AMOUNT IS NOT INITIAL.  "commented by Karan 04/12/2020
+    IF wa_file-base_amount  IS NOT INITIAL AND wa_file-comp_code IS NOT INITIAL.          "added by Karan 04/12/2020
+
+
+
+      CLEAR: wa_bapihead,it_bapigl[],
+             it_bapiamt[],it_accpay[],
+             it_bapiret[],it_bapi_extn2[],
+             wa_bapi_extn2,it_bapiacextc[],
+             it_bapiacre09[],wa_bapiacre09.
+
+      wa_bapihead-comp_code  = wa_file-comp_code.
+      wa_bapihead-username   = sy-uname.
+      wa_bapihead-ref_doc_no = wa_file-gen_desc15. "JV NO
+      wa_bapihead-doc_date   = wa_file-trans_date4.
+      wa_bapihead-pstng_date = wa_file-trans_date.
+
+      IF p_ret = 'X'.
+        wa_bapihead-trans_date = wa_file-trans_date4.
+      ELSE.
+        wa_bapihead-trans_date = wa_file-trans_date.
+      ENDIF.
+      wa_bapihead-doc_type   = wa_file-journal_type.
+
+
+
+      IF p_cop = 'X'.
+        READ TABLE it_doc INTO wa_doc WITH KEY int_name = '1'
+                                               doc_typ = wa_bapihead-doc_type .
+        IF sy-subrc NE 0.
+          PERFORM fill_error_msg USING wa_file '' '' 'E'
+                                         'Invalid Document Type' ''
+                                         '' ''  'X'.
+          EXIT.
+        ENDIF.
+
+      ELSEIF p_gld = 'X'.
+        READ TABLE it_doc INTO wa_doc WITH KEY int_name = '5'  "'1'
+                                               doc_typ = wa_bapihead-doc_type .
+        IF sy-subrc NE 0.
+          PERFORM fill_error_msg USING wa_file '' '' 'E'
+                                         'Invalid Document Type' ''
+                                         '' ''  'X'.
+          EXIT.
+        ENDIF.
+
+      ELSEIF p_ret = 'X'.
+        READ TABLE it_doc INTO wa_doc WITH KEY int_name = '2'
+                                              doc_typ = wa_bapihead-doc_type .
+        IF sy-subrc NE 0.
+          PERFORM fill_error_msg USING wa_file '' '' 'E'
+                                         'Invalid Document Type' ''
+                                         '' ''  'X'.
+          EXIT.
+        ENDIF.
+
+      ELSEIF a3s_cfg = 'X'.
+        READ TABLE it_doc INTO wa_doc WITH KEY int_name = '3'
+                                              doc_typ = wa_bapihead-doc_type .
+        IF sy-subrc NE 0.
+          PERFORM fill_error_msg USING wa_file '' '' 'E'
+                                         'Invalid Document Type' ''
+                                         '' ''  'X'.
+          EXIT.
+        ENDIF.
+
+      ENDIF.
+
+*********************************************************
+
+      IF p_ret = 'X'.
+        CALL FUNCTION 'BAPI_COMPANYCODE_GET_PERIOD'
+          EXPORTING
+            companycodeid = wa_bapihead-comp_code
+            posting_date  = wa_file-trans_date4
+          IMPORTING
+            fiscal_year   = v_fiscyear
+            fiscal_period = v_fiscperiod.
+      ELSE.
+        CALL FUNCTION 'BAPI_COMPANYCODE_GET_PERIOD'
+          EXPORTING
+            companycodeid = wa_bapihead-comp_code
+            posting_date  = wa_file-trans_date
+          IMPORTING
+            fiscal_year   = v_fiscyear
+            fiscal_period = v_fiscperiod.
+      ENDIF.
+
+      REPLACE ALL OCCURRENCES OF '_SAPDOWNLOAD_' IN wa_file-gen_desc13 WITH '_'.
+      REPLACE ALL OCCURRENCES OF '_SAPDWNLD_' IN wa_file-gen_desc13 WITH '_'.
+
+      TRANSLATE wa_file-gen_desc13 TO UPPER CASE.
+      wa_bapihead-header_txt  = wa_file-gen_desc13.
+      wa_bapihead-fisc_year   = v_fiscyear.
+      wa_bapihead-fis_period  = v_fiscperiod.
+
+      IF p_ret = 'X'.
+        CLEAR : wa_bapihead-doc_date,wa_bapihead-pstng_date.
+        wa_bapihead-doc_date   = wa_file-trans_date4.
+        wa_bapihead-pstng_date = wa_file-trans_date4.
+
+      ENDIF.
+
+*     now fill the line items
+      CLEAR: l_cnt.
+      CLEAR: gv_999_amt, gv_lines,gv_sytab.
+
+      LOOP AT it_file INTO twa_file WHERE analysis_code10 = wa_file-analysis_code10
+                                     AND trans_date = wa_file-trans_date
+                                     AND trans_date4 = wa_file-trans_date4.
+        gv_sytab =  sy-tabix.
+        gv_lines = gv_lines + 1.
+
+        IF gv_lines = gv_lines_998.
+          CLEAR gv_profit_ctr.
+          MOVE-CORRESPONDING wa_file TO wa_fi_inbound.
+          wa_fi_inbound-interface = g_int.
+          wa_fi_inbound-file_name = twa_file-gen_desc13.
+          wa_fi_inbound-line_no   = twa_file-file_line_no.
+
+          APPEND wa_fi_inbound TO it_fi_inbound.
+
+          PERFORM post_split_doc USING p_testrun.
+          CLEAR : wa_bapigl,wa_bapiamt,wa_bapi_extn2,wa_bapiret.
+          CLEAR :l_cnt.
+
+          l_cnt = 0.
+          l_cnt                 = l_cnt + 1.
+          PERFORM clearing.
+          CLEAR : gv_lines.
+          IF cl_check <> 'X'.
+            CLEAR gv_999_amt.
+          ENDIF.
+
+          CLEAR : wa_bapigl,wa_bapiamt,wa_bapi_extn2,wa_bapiret.
+
+*          GV_LINES = 1.
+          gv_lines = 2.
+
+        ENDIF.
+
+        l_cnt                 = l_cnt + 1.
+
+        CALL FUNCTION 'CONVERSION_EXIT_ALPHA_INPUT'
+          EXPORTING
+            input  = twa_file-account_code
+          IMPORTING
+            output = wa_bapigl-gl_account.
+
+*       For Bank GLs,
+        CLEAR :v_hb_flag,zfstag.
+*        IF p_cop IS NOT INITIAL OR p_ret IS NOT INITIAL.
+*          READ TABLE it_skb1 INTO wa_skb1 WITH KEY saknr = wa_bapigl-gl_account.
+*          IF sy-subrc = 0.
+*            SELECT SINGLE fstag FROM skb1 INTO zfstag WHERE saknr EQ wa_bapigl-gl_account    ""added by pooja 07.10.2020
+*                                                            AND bukrs = twa_file-comp_code.
+*            IF sy-subrc EQ 0.
+*              IF zfstag EQ 'G005'.
+*                READ TABLE it_t012k INTO wa_t012k WITH KEY hkont = wa_skb1-saknr.
+*                IF sy-subrc = 0.
+*                  v_hb_flag = 'Y'.
+*                ENDIF.
+*              ELSE.
+*                CLEAR : gw_zfi_main_gl.
+*
+*                SELECT SINGLE * FROM zfi_main_gl INTO gw_zfi_main_gl WHERE zgl EQ wa_bapigl-gl_account    ""added by pooja 07.10.2020
+*                                                            AND zbukrs EQ twa_file-comp_code.
+*                IF sy-subrc EQ 0.
+*                  wa_bapigl-gl_account = wa_bapigl-gl_account.
+*                ENDIF.
+*              ENDIF.
+*            ENDIF.
+*          ENDIF.
+*          IF v_hb_flag = 'Y'.
+*            wa_bapigl-gl_account = wa_skb1-saknr.
+*            CASE twa_file-debit_credit.
+*              WHEN 'D'.                      "BANKP
+*                wa_bapigl-gl_account+9(1) = 2.
+*              WHEN 'C'.                     "BANKR
+*                wa_bapigl-gl_account+9(1) = 1.
+*              WHEN OTHERS.
+*            ENDCASE.
+*          ENDIF.
+*
+*        ELSEIF a3s_cfg IS NOT INITIAL.           ""for A3S""""""""""""
+*
+*          CLEAR v_hb_flag.
+*          READ TABLE it_skb1 INTO wa_skb1 WITH KEY altkt = wa_bapigl-gl_account.
+*          IF sy-subrc = 0.
+*            READ TABLE it_t012k INTO wa_t012k WITH KEY hkont = wa_skb1-saknr.
+*            IF sy-subrc = 0.
+*              v_hb_flag = 'Y'.
+*            ENDIF.
+*          ENDIF.
+*          IF v_hb_flag = 'Y'.
+*            wa_bapigl-gl_account = wa_skb1-saknr.
+*            CASE twa_file-debit_credit.
+*              WHEN 'D'.                      "BANKP
+*                wa_bapigl-gl_account+9(1) = 2.
+*              WHEN 'C'.                     "BANKR
+*                wa_bapigl-gl_account+9(1) = 1.
+*              WHEN OTHERS.
+*            ENDCASE.
+*          ENDIF.
+*        ENDIF.
+
+        wa_bapigl-itemno_acc  = l_cnt.
+        wa_bapigl-comp_code   = wa_bapihead-comp_code.
+        wa_bapigl-doc_type    = wa_bapihead-doc_type.
+        wa_bapigl-pstng_date  = wa_bapihead-pstng_date.
+        wa_bapigl-value_date  = wa_bapihead-pstng_date.
+        wa_bapigl-alloc_nmbr  = twa_file-analysis_code3.
+        wa_bapigl-segment     = twa_file-analysis_code9.
+
+*         SEND COST CENTER ONLY FOR P&L A/C
+        READ TABLE it_ska1 INTO wa_ska1 WITH KEY saknr = wa_bapigl-gl_account.
+*         post cost center only for expense account group GLs
+        IF wa_ska1-xbilk = '' AND ( wa_ska1-ktoks = '7000' OR wa_ska1-ktoks = '5000' ).
+          wa_bapigl-costcenter  = twa_file-analysis_code4.
+        ENDIF.
+
+        IF wa_file-bukrs = '2100' AND g_int = g_ems AND twa_file-analysis_code2 NE ' '.
+
+          CALL FUNCTION 'CONVERSION_EXIT_ALPHA_INPUT'
+            EXPORTING
+              input  = twa_file-analysis_code2
+            IMPORTING
+              output = twa_file-analysis_code2.
+
+          wa_bapigl-profit_ctr  = twa_file-analysis_code5.
+        ELSE .
+        ENDIF.
+
+        CALL FUNCTION 'CONVERSION_EXIT_ALPHA_INPUT'
+          EXPORTING
+            input  = twa_file-analysis_code5
+          IMPORTING
+            output = wa_bapigl-profit_ctr.
+
+
+        "Added By Vijay 30/04/21
+        "Changes Limited to Retail
+        IF p_ret = 'X'.
+
+          IF wa_bapigl-profit_ctr IS INITIAL.
+            READ TABLE it_imdgl INTO DATA(wa_imdgl) WITH KEY saknr = twa_file-account_code.
+            IF sy-subrc = 0.
+              CLEAR wa_bapigl-profit_ctr.
+              wa_bapigl-profit_ctr = 'W-MU1'.
+            ENDIF.
+          ENDIF.
+
+
+        ENDIF.
+        "
+
+        wa_bapigl-fisc_year     = v_fiscyear.
+        wa_bapigl-fis_period    = v_fiscperiod.
+        wa_bapigl-item_text     = twa_file-analysis_code8.
+        wa_bapigl-ref_key_1     = twa_file-analysis_code6.
+        wa_bapigl-ref_key_2     = twa_file-analysis_code7.
+
+        CONCATENATE twa_file-trans_ref '/' twa_file-analysis_code1 INTO wa_bapigl-ref_key_3.
+
+*        IF p_cop = 'X' OR p_ret = 'X'.              "Added By Vijay 19/3/21
+        IF p_cop = 'X' OR p_ret = 'X' OR p_gld = 'X'.             "--added by prabodh on 01.07.2026
+          CLEAR wa_bapigl-ref_key_3.
+          wa_bapigl-ref_key_3 = twa_file-trans_ref.
+        ENDIF.
+
+        APPEND wa_bapigl TO it_bapigl.
+        CLEAR : wa_bapigl.
+
+        wa_extn2-itemno_acc     = l_cnt.
+
+        IF gv_park = 'X'.
+          CONCATENATE twa_file-trans_ref '/' twa_file-analysis_code1 INTO wa_bapigl-ref_key_3.
+        ELSE.
+          wa_extn2-kidno             =  twa_file-gen_desc.
+          wa_extn2-xref1_hd          =  twa_file-analysis_code10.
+        ENDIF.
+
+        TRANSLATE wa_extn2-kidno TO UPPER CASE.
+        wa_bapi_extn2-structure = 'ZEBAPI_AC_DOC_EXTN2'.
+        wa_bapi_extn2+30        = wa_extn2.
+        APPEND wa_bapi_extn2 TO it_bapi_extn2.
+        CLEAR : wa_bapi_extn2.
+
+
+        wa_bapiamt-itemno_acc   = l_cnt.
+        wa_bapiamt-curr_type    = '00'.
+        wa_bapiamt-currency     = 'INR'.
+        wa_bapiamt-amt_doccur   = twa_file-base_amount.
+
+        IF l_cnt EQ 1.
+          CLEAR : wa_bapiamt-amt_doccur.
+          wa_bapiamt-amt_doccur = gv_999_amt + twa_file-base_amount.
+          CLEAR : gv_999_amt.
+        ENDIF.
+
+        IF twa_file-debit_credit = 'C'.
+          wa_bapiamt-amt_doccur = wa_bapiamt-amt_doccur * - 1.
+        ENDIF.
+
+        gv_999_amt = gv_999_amt + wa_bapiamt-amt_doccur.
+
+        APPEND wa_bapiamt TO it_bapiamt.
+        CLEAR : wa_bapiamt.
+
+
+
+        REPLACE ALL OCCURRENCES OF '_SAPDOWNLOAD_' IN twa_file-gen_desc13 WITH '_'.
+        REPLACE ALL OCCURRENCES OF '_SAPDWNLD_' IN twa_file-gen_desc13 WITH '_'.
+        MOVE-CORRESPONDING wa_file TO wa_fi_inbound.
+        wa_fi_inbound-interface = g_int.
+        wa_fi_inbound-file_name = twa_file-gen_desc13.
+        wa_fi_inbound-line_no   = twa_file-file_line_no.
+
+        APPEND wa_fi_inbound TO it_fi_inbound.
+
+        CLEAR :wa_bapigl,wa_fi_inbound,wa_bapi_extn2,wa_bapiamt,wa_accpay.    " " added by pooja 01.10.2020
+        pwa_file = wa_file.
+      ENDLOOP.
+
+      IF p_testrun = 'X'.
+        CALL FUNCTION 'BAPI_ACC_DOCUMENT_CHECK'
+          EXPORTING
+            documentheader = wa_bapihead
+          TABLES
+            accountgl      = it_bapigl
+            accountpayable = it_accpay
+            currencyamount = it_bapiamt
+            return         = it_bapiret
+            extension2     = it_bapi_extn2.
+
+        SORT it_bapiret .
+        DELETE ADJACENT DUPLICATES FROM it_bapiret COMPARING ALL FIELDS.
+        LOOP AT it_bapiret INTO wa_bapiret.
+          PERFORM fill_error_msg USING twa_file wa_bapiret-id wa_bapiret-number wa_bapiret-type
+                                       wa_bapiret-message_v1 wa_bapiret-message_v2
+                                       wa_bapiret-message_v3 wa_bapiret-message_v4 'X'.
+        ENDLOOP.
+      ELSE.
+
+        CALL FUNCTION 'BAPI_ACC_DOCUMENT_POST'
+          EXPORTING
+            documentheader = wa_bapihead
+          IMPORTING
+            obj_type       = g_txn    "BKPFF
+            obj_key        = g_key    "530000001212002014
+            obj_sys        = g_sys    "AEDCLNT120
+          TABLES
+            accountgl      = it_bapigl
+            accountpayable = it_accpay
+            currencyamount = it_bapiamt
+            extension1     = it_bapiacextc
+            return         = it_bapiret
+            extension2     = it_bapi_extn2.
+
+      ENDIF.
+      READ TABLE it_bapiret WITH KEY type = 'E'.
+      IF sy-subrc <> 0.
+        IF p_testrun IS INITIAL.
+
+          gv_post = abap_true.
+
+*          CALL FUNCTION 'BAPI_DOCUMENT_SETCOMMITMODE'
+*            EXPORTING
+*              auto_commit = 'X'.
+*          CALL FUNCTION 'BAPI_TRANSACTION_COMMIT'
+*            EXPORTING
+*              WAIT = '1'.
+*         update posted document no
+          SORT it_bapiret .
+          DELETE ADJACENT DUPLICATES FROM it_bapiret COMPARING ALL FIELDS.
+          LOOP AT it_bapiret INTO wa_bapiret.
+            PERFORM fill_error_msg USING twa_file wa_bapiret-id wa_bapiret-number wa_bapiret-type
+                                         wa_bapiret-message_v1 wa_bapiret-message_v2
+                                         wa_bapiret-message_v3 wa_bapiret-message_v4 'X'.
+          ENDLOOP.
+
+
+          LOOP AT it_fi_inbound ASSIGNING <fs_inb>
+                                    WHERE gen_desc13 = wa_file-gen_desc13
+                                      AND gen_desc15 = wa_file-gen_desc15.
+            <fs_inb>-belnr  = g_key+0(10).
+            <fs_inb>-gjahr  = g_key+14(4).
+            <fs_inb>-cruser = g_sy_uname.
+            <fs_inb>-dcrdat = g_sy_datum.
+            <fs_inb>-tcrtim = g_sy_uzeit.
+            CLEAR: v_hb_flag, wa_skb1.
+            READ TABLE it_skb1 INTO wa_skb1 WITH KEY altkt = <fs_inb>-account_code.
+            IF sy-subrc = 0.
+              READ TABLE it_t012k INTO wa_t012k WITH KEY hkont = wa_skb1-saknr.
+              IF sy-subrc = 0.
+                v_hb_flag = 'Y'.
+                <fs_inb>-hkont = wa_skb1-saknr.
+              ENDIF.
+            ELSE.
+              <fs_inb>-hkont = <fs_inb>-account_code.
+            ENDIF.
+            IF v_hb_flag = 'Y'.
+              TRANSLATE  <fs_inb>-journal_type TO UPPER CASE.
+              CASE <fs_inb>-journal_type.
+                WHEN 'BANKP'.
+                  IF <fs_inb>-debit_credit = 'C'.
+                    <fs_inb>-hkont+9(1) = 1.
+                  ELSE.
+                    <fs_inb>-hkont+9(1) = 2.
+                  ENDIF.
+                WHEN 'BANKR'.
+                  IF <fs_inb>-debit_credit = 'D'.
+                    <fs_inb>-hkont+9(1) = 2.
+                  ELSE.
+                    <fs_inb>-hkont+9(1) = 1.
+                  ENDIF.
+              ENDCASE.
+            ENDIF.
+          ENDLOOP.
+        ENDIF.
+*        IF P_TEST NE 'X'.
+*          DELETE IT_INT_FILE_ERR WHERE MSG_NUMBER NE '605'.
+*        ENDIF.
+      ELSE.
+      ENDIF.
+      pwa_file = wa_file.
+      REFRESH it_bapiret.
+
+    ELSE.""""""""""""""""""""""KARAN 04/12/2020 for empty files
+
+
+      PERFORM fill_error_msg USING wa_file 'ZFI_MESSAGES' '' 'E' '' '' '' '' '' .
+      wa_int_file_err-interface  = g_int.
+      wa_int_file_err-file_name  = file_name1.
+      g_err_seq_no               = g_err_seq_no + 1.
+      wa_int_file_err-err_seq_no = g_err_seq_no.
+      wa_int_file_err-message    = 'File Contains No Data'.
+      APPEND wa_int_file_err TO it_alv_file_err.
+      EXIT.
+    ENDIF.
+*****************************************************************************************************
+  ENDLOOP.
+  IF p_testrun IS INITIAL AND gv_post IS NOT INITIAL.
+    CALL FUNCTION 'BAPI_TRANSACTION_COMMIT'
+      EXPORTING
+        wait = ''.
+  ENDIF.
+
+  IF it_file1 IS INITIAL.
+    PERFORM fill_error_msg USING wa_file 'ZFI_MESSAGES' '' 'E' '' '' '' '' '' .
+    wa_int_file_err-interface  = g_int.
+    wa_int_file_err-file_name  = file_name1.
+    g_err_seq_no               = g_err_seq_no + 1.
+    wa_int_file_err-err_seq_no = g_err_seq_no.
+    wa_int_file_err-message    = 'File Contains No Data'.
+    APPEND wa_int_file_err TO it_alv_file_err.
+  ENDIF.
+
+
+ENDFORM.                    " PROCESS_FILE
+*&---------------------------------------------------------------------*
+*&      Form  FILL_ERROR_MSG
+*&---------------------------------------------------------------------*
+FORM fill_error_msg USING pwa_file STRUCTURE zest_fi_inbound
+                          p_msgcl p_msgno p_msgty
+                          p_v1 p_v2 p_v3 p_v4 p_check.
+
+  IF pwa_file-bukrs IS INITIAL.
+    wa_int_file_err-bukrs      = pwa_file-comp_code.
+  ELSE.
+    wa_int_file_err-bukrs      = pwa_file-bukrs.
+  ENDIF.
+  wa_int_file_err-interface    = g_int.
+  wa_int_file_err-file_line_no = pwa_file-file_line_no.
+  wa_int_file_err-file_name    = pwa_file-gen_desc13.
+  wa_int_file_err-account_code = pwa_file-account_code.
+  wa_int_file_err-gen_desc15   = pwa_file-gen_desc15.
+  wa_int_file_err-journal_type = pwa_file-journal_type.
+  wa_int_file_err-gen_desc     = pwa_file-gen_desc.
+  wa_int_file_err-gen_desc12   = pwa_file-gen_desc12.
+  g_err_seq_no                 = g_err_seq_no + 1.
+  wa_int_file_err-err_seq_no   = g_err_seq_no.
+
+  wa_int_file_err-msg_id           = p_msgcl.
+  wa_int_file_err-msg_number       = p_msgno.
+  wa_int_file_err-type             = p_msgty.
+  SELECT SINGLE * FROM t100 INTO wa_t100 WHERE sprsl = sy-langu
+                                           AND arbgb = p_msgcl
+                                           AND msgnr = p_msgno.
+  wa_int_file_err-message    = wa_t100-text.
+  wa_int_file_err-message_v1 = p_v1.
+  wa_int_file_err-message_v2 = p_v2.
+  wa_int_file_err-message_v3 = p_v3.
+  wa_int_file_err-message_v4 = p_v4.
+  wa_int_file_err-analysis_code10 = pwa_file-analysis_code10.
+  wa_int_file_err-trans_date = pwa_file-trans_date.
+  wa_int_file_err-trans_date4 = pwa_file-trans_date4.
+  IF p_ftp = 'X'  AND p_check = 'X'.
+    APPEND wa_int_file_err TO it_alv_file_err.
+
+  ELSE.
+    APPEND wa_int_file_err TO it_int_file_err.
+  ENDIF.
+
+ENDFORM.                    " FILL_ERROR_MSG
+*&---------------------------------------------------------------------*
+*&      Form  CALL_ALV_GRID
+*&---------------------------------------------------------------------*
+FORM call_alv_grid .
+  DATA: v_str TYPE dd02l-tabname.
+
+
+  wa_layout-colwidth_optimize = 'X'.
+  wa_layout-colwidth_optimize = 'X'.
+  wrk_variant-report        = sy-repid.
+  wrk_variant-username      = sy-uname.
+
+  IF NOT it_int_file_err[] IS INITIAL.
+
+    SORT it_int_file_err BY  mandt
+                             bukrs
+                             interface
+                             file_name
+                             err_seq_no
+                             file_line_no
+                             account_code
+                             gen_desc15
+                             journal_type
+                             gen_desc
+                             gen_desc12
+                             type
+                             msg_id
+                             msg_number.
+
+    DELETE ADJACENT DUPLICATES FROM it_int_file_err COMPARING mandt
+                                                              bukrs
+                                                              interface
+                                                              file_name
+                                                              err_seq_no
+                                                              file_line_no
+                                                              account_code
+                                                              gen_desc15
+                                                              journal_type
+                                                              gen_desc
+                                                              gen_desc12
+                                                              type
+                                                              msg_id
+                                                              msg_number.
+
+    v_str = 'ZET_INT_FILE_ERR'.
+  ELSE.
+    v_str = 'ZET_FI_INBOUND'.
+  ENDIF.
+  CALL FUNCTION 'REUSE_ALV_FIELDCATALOG_MERGE'
+    EXPORTING
+      i_structure_name = v_str
+    CHANGING
+      ct_fieldcat      = it_fcat.
+  IF sy-subrc <> 0.
+*   Implement suitable error handling here
+  ENDIF.
+
+*  SEND_MAIL.
+  IF p_test IS INITIAL.
+    PERFORM send_email.
+  ENDIF.
+
+  PERFORM eventtab_build USING gt_events[].
+
+  IF NOT it_int_file_err[] IS INITIAL.
+    CALL FUNCTION 'REUSE_ALV_GRID_DISPLAY'
+      EXPORTING
+        i_callback_program = gv_repid
+        is_layout          = wa_layout
+        it_fieldcat        = it_fcat[]
+        i_save             = 'X'
+        is_variant         = wrk_variant
+        it_events          = gt_events[]
+      TABLES
+        t_outtab           = it_int_file_err[].
+  ELSE.
+    CALL FUNCTION 'REUSE_ALV_GRID_DISPLAY'
+      EXPORTING
+        i_callback_program = gv_repid
+        is_layout          = wa_layout
+        it_fieldcat        = it_fcat[]
+        i_save             = 'X'
+        is_variant         = wrk_variant
+        it_events          = gt_events[]
+      TABLES
+        t_outtab           = it_fi_inbound[].
+  ENDIF.
+
+ENDFORM.                    " CALL_ALV_GRID
+*&---------------------------------------------------------------------*
+*&      Form  TOP_OF_PAGE
+*&---------------------------------------------------------------------*
+FORM top_of_page_db.
+  DATA: wa_list   TYPE slis_listheader.
+
+  REFRESH :gt_list_top_of_page.
+  wa_list-typ = 'H'.
+  wa_list-info = 'Inbound Interface'.
+  APPEND wa_list TO gt_list_top_of_page.
+  CLEAR wa_list.
+
+  wa_list-typ  = 'S'.
+  wa_list-key  = 'Interface'.
+  wa_list-info = g_int.
+  APPEND wa_list TO gt_list_top_of_page.
+  CLEAR wa_list.
+
+  IF NOT p_test IS INITIAL.
+    wa_list-typ  = 'S'.
+    wa_list-key  = 'Testrun'.
+    wa_list-info = 'Yes'.
+    APPEND wa_list TO gt_list_top_of_page.
+    CLEAR wa_list.
+  ELSE.
+    wa_list-typ  = 'S'.
+    wa_list-key  = 'Testrun'.
+    wa_list-info = 'No'.
+    APPEND wa_list TO gt_list_top_of_page.
+    CLEAR wa_list.
+  ENDIF.
+  IF NOT p_ftp IS INITIAL.
+    wa_list-typ  = 'S'.
+    wa_list-key  = 'FTP'.
+    wa_list-info = 'Yes'.
+    APPEND wa_list TO gt_list_top_of_page.
+    CLEAR wa_list.
+  ELSE.
+    wa_list-typ  = 'S'.
+    wa_list-key  = 'FTP'.
+    wa_list-info = 'No'.
+    APPEND wa_list TO gt_list_top_of_page.
+    CLEAR wa_list.
+  ENDIF.
+  IF NOT p_xml IS INITIAL.
+    wa_list-typ  = 'S'.
+    wa_list-key  = 'XML'.
+    wa_list-info = 'Yes'.
+    APPEND wa_list TO gt_list_top_of_page.
+    CLEAR wa_list.
+  ELSE.
+    wa_list-typ  = 'S'.
+    wa_list-key  = 'XML'.
+    wa_list-info = 'No'.
+    APPEND wa_list TO gt_list_top_of_page.
+    CLEAR wa_list.
+  ENDIF.
+  IF NOT p_file IS INITIAL.
+    wa_list-typ  = 'S'.
+    wa_list-key  = 'File'.
+    wa_list-info = file_name1.
+    APPEND wa_list TO gt_list_top_of_page.
+    CLEAR wa_list.
+  ENDIF.
+
+  IF NOT it_int_file_err[] IS INITIAL.
+    LOOP AT it_fi_int_file INTO wa_fi_int_file.
+      wa_list-typ  = 'S'.
+      wa_list-key  = 'Status'.
+      IF wa_fi_int_file-file_status IS INITIAL .
+        READ TABLE it_int_file_err INTO wa_int_file_err WITH KEY file_name = wa_fi_int_file-file_name
+                                                                 type      = 'E' .
+        IF sy-subrc = 0 .
+          CONCATENATE wa_fi_int_file-file_name '- Failed Msg Type E ' INTO
+          wa_list-info SEPARATED BY ' ' . "= 'File with Message Type E failed, others success'.
+        ELSE .
+          CONCATENATE wa_fi_int_file-file_name '-Success DocNos.in Message Variable' INTO
+        wa_list-info SEPARATED BY ' ' .
+        ENDIF.
+
+      ELSE.
+        IF  wa_fi_int_file-file_status = 'FAIL' .
+          CONCATENATE wa_fi_int_file-file_name '- Failed Msg Type E' INTO
+            wa_list-info SEPARATED BY ' ' .
+        ELSE.
+          CONCATENATE wa_fi_int_file-file_name '-  Success Doc No in Message Variable' INTO
+             wa_list-info SEPARATED BY '  ' .
+        ENDIF.
+      ENDIF.
+      APPEND wa_list TO gt_list_top_of_page.
+      CLEAR wa_list.
+      CLEAR : wa_fi_int_file.
+    ENDLOOP .
+  ENDIF.
+
+  CALL FUNCTION 'REUSE_ALV_COMMENTARY_WRITE'
+    EXPORTING
+      it_list_commentary = gt_list_top_of_page.
+
+ENDFORM.                    "TOP_OF_PAGE_DB
+*&---------------------------------------------------------------------*
+*&      Form  EVENTTAB_BUILD
+*&---------------------------------------------------------------------*
+FORM eventtab_build  USING    lt_events TYPE slis_t_event..
+  DATA: ls_event TYPE slis_alv_event.
+  DATA: gc_top_of_page  TYPE slis_formname.
+  DATA: slis_ev_end_of_list        TYPE slis_formname VALUE 'END_OF_LIST'.
+
+  gc_top_of_page = gc_top_of_page_db.
+  CALL FUNCTION 'REUSE_ALV_EVENTS_GET'
+    EXPORTING
+      i_list_type = 0
+    IMPORTING
+      et_events   = lt_events.
+
+  READ TABLE lt_events WITH KEY name = slis_ev_top_of_page INTO ls_event.
+
+  IF sy-subrc <> 0.
+    MOVE gc_top_of_page TO ls_event-form.
+    APPEND ls_event TO lt_events.
+
+  ELSE.
+    MOVE gc_top_of_page TO ls_event-form.
+    MODIFY lt_events FROM ls_event INDEX sy-tabix .
+  ENDIF.
+ENDFORM.                    " EVENTTAB_BUILD
+*&---------------------------------------------------------------------*
+*&      Form  CHECK_FILE_EXTN
+*&---------------------------------------------------------------------*
+FORM check_file_extn  USING    pv_file.
+  DATA: v_file1(132) TYPE c,
+        v_extn(10)   TYPE c,
+        v_msg(132)   TYPE c.
+
+  SPLIT pv_file AT '.' INTO v_file1 v_extn.
+
+  TRANSLATE v_extn TO UPPER CASE.
+
+  IF NOT p_xml IS INITIAL.
+    IF v_extn <> 'XML'.
+      CONCATENATE 'File Type should be XML' pv_file
+             INTO v_msg SEPARATED BY '-'.
+      MESSAGE v_msg TYPE 'I'. STOP.
+    ENDIF.
+  ELSE.
+    CASE v_extn.
+      WHEN 'XLS' OR 'XLSX' OR 'CSV'.
+      WHEN OTHERS.
+        CONCATENATE 'File Type should be Excel' pv_file
+               INTO v_msg SEPARATED BY '-'.
+        MESSAGE v_msg TYPE 'I'. STOP.
+    ENDCASE.
+  ENDIF.
+
+
+ENDFORM.                    " CHECK_FILE_EXTN
+*&---------------------------------------------------------------------*
+*&      Form  GET_FILENAME
+*&---------------------------------------------------------------------*
+FORM get_filename  USING    p_file_name
+                   CHANGING p_file_name_wopath.
+
+  DATA: v_len     TYPE i,
+        v_offset  TYPE i,
+        v_restlen TYPE i,
+        v_find    TYPE c VALUE '\'.
+  DATA: it_result TYPE match_result_tab,
+        wa_result TYPE match_result.
+
+  v_len = strlen( p_file_name ).
+
+  FIND ALL OCCURRENCES OF v_find IN p_file_name
+               RESULTS it_result IGNORING CASE IN CHARACTER MODE.
+
+  SORT it_result BY offset DESCENDING.
+  READ TABLE it_result INTO wa_result INDEX 1.
+  IF sy-subrc = 0.
+    v_offset = wa_result-offset + 1.
+    v_restlen = v_len - wa_result-offset - 1.
+    p_file_name_wopath =  p_file_name+v_offset(v_restlen).
+    TRANSLATE p_file_name_wopath TO UPPER CASE.
+  ENDIF.
+
+ENDFORM.                    " GET_FILENAME
+*&---------------------------------------------------------------------*
+*&      Form  POST_SPLIT_DOC
+*&---------------------------------------------------------------------*
+*----------------------------------------------------------------------*
+FORM post_split_doc  USING    pv_testrun.
+  DATA :pwa_file TYPE zest_fi_inbound.
+
+
+  pwa_file = wa_file.
+
+  CLEAR : wa_bapigl,wa_bapiamt,wa_bapi_extn2,wa_bapiret.
+
+  wa_bapigl-itemno_acc  = '998'.
+  wa_bapigl-comp_code   = wa_bapihead-comp_code.
+  wa_bapigl-doc_type    = wa_bapihead-doc_type.
+
+  CALL FUNCTION 'CONVERSION_EXIT_ALPHA_INPUT'
+    EXPORTING
+      input  = gv_999_glac
+    IMPORTING
+      output = wa_bapigl-gl_account.
+
+  wa_bapigl-pstng_date  = wa_bapihead-pstng_date.
+  wa_bapigl-value_date  = wa_bapihead-pstng_date.
+  wa_bapigl-segment     = 'COMM'.
+
+  CALL FUNCTION 'CONVERSION_EXIT_ALPHA_INPUT'
+    EXPORTING
+      input  = gv_999_prctr
+    IMPORTING
+      output = gv_999_prctr.
+
+  wa_bapigl-profit_ctr  = gv_999_prctr.
+  wa_bapigl-fisc_year   = v_fiscyear.
+  wa_bapigl-fis_period  = v_fiscperiod.
+  wa_bapigl-item_text   = '998 Offsetting Entry'.
+
+  APPEND wa_bapigl TO it_bapigl.
+  CLEAR : wa_bapigl.
+
+
+  wa_bapiamt-itemno_acc   = '998'..
+  wa_bapiamt-curr_type    = '00'.
+  wa_bapiamt-currency     = 'INR'.
+  gv_999_amt              = gv_999_amt * -1 .
+  wa_bapiamt-amt_doccur   = gv_999_amt.
+  APPEND wa_bapiamt TO it_bapiamt.
+  CLEAR : wa_bapiamt.
+
+  PERFORM call_bapi_f02 USING pv_testrun.
+  REFRESH : it_bapigl[] ,
+          it_bapiamt[],it_bapi_extn2[],
+          it_bapiret[].
+ENDFORM.             " POST_SPLIT_DOC
+*&---------------------------------------------------------------------*
+*&      Form  CALL_BAPI_F02
+*&---------------------------------------------------------------------*
+FORM call_bapi_f02  USING    p_testrun.
+  IF p_testrun = 'X'.
+    CALL FUNCTION 'BAPI_ACC_DOCUMENT_CHECK'
+      EXPORTING
+        documentheader = wa_bapihead
+      TABLES
+        accountgl      = it_bapigl
+        currencyamount = it_bapiamt
+        return         = it_bapiret
+        extension2     = it_bapi_extn2.
+  ELSE.
+    CALL FUNCTION 'BAPI_ACC_DOCUMENT_POST'
+      EXPORTING
+        documentheader = wa_bapihead
+      IMPORTING
+        obj_type       = g_txn    "BKPFF
+        obj_key        = g_key    "530000001212002014
+        obj_sys        = g_sys    "AEDCLNT120
+      TABLES
+        accountgl      = it_bapigl
+        currencyamount = it_bapiamt
+        return         = it_bapiret
+        extension2     = it_bapi_extn2.
+  ENDIF.
+  READ TABLE it_bapiret WITH KEY type = 'E'.
+  IF sy-subrc <> 0.
+    IF p_testrun IS INITIAL.
+*      CALL FUNCTION 'BAPI_DOCUMENT_SETCOMMITMODE'
+*        EXPORTING
+*          auto_commit = 'X'.
+*      CALL FUNCTION 'BAPI_TRANSACTION_COMMIT'        "Commented by vijay 6/11/23
+*        EXPORTING
+*          wait = '1'.
+*         update posted document no
+      gv_post = abap_true.
+
+      SORT it_bapiret .
+      DELETE ADJACENT DUPLICATES FROM it_bapiret COMPARING ALL FIELDS.
+
+      LOOP AT it_bapiret INTO wa_bapiret.
+        PERFORM fill_error_msg USING wa_file wa_bapiret-id wa_bapiret-number wa_bapiret-type
+                                     wa_bapiret-message_v1 wa_bapiret-message_v2
+                                     wa_bapiret-message_v3 wa_bapiret-message_v4 'X'. " error log
+      ENDLOOP.
+
+      LOOP AT it_fi_inbound ASSIGNING <fs_inb>
+                                WHERE gen_desc13 = wa_file-gen_desc13
+                                  AND gen_desc15 = wa_file-gen_desc15.
+        <fs_inb>-belnr  = g_key+0(10).
+        <fs_inb>-gjahr  = g_key+14(4).
+        <fs_inb>-cruser = g_sy_uname.
+        <fs_inb>-dcrdat = g_sy_datum.
+        <fs_inb>-tcrtim = g_sy_uzeit.
+      ENDLOOP.
+    ELSE.
+      LOOP AT it_bapiret INTO wa_bapiret.
+        PERFORM fill_error_msg USING wa_file wa_bapiret-id wa_bapiret-number wa_bapiret-type
+                                     wa_bapiret-message_v1 wa_bapiret-message_v2
+                                     wa_bapiret-message_v3 wa_bapiret-message_v4 'X'. " error log
+      ENDLOOP.
+
+    ENDIF.
+  ELSE.
+    LOOP AT it_bapiret INTO wa_bapiret.
+      PERFORM fill_error_msg USING wa_file wa_bapiret-id wa_bapiret-number wa_bapiret-type
+                                   wa_bapiret-message_v1 wa_bapiret-message_v2
+                                   wa_bapiret-message_v3 wa_bapiret-message_v4 'X'. " error log
+    ENDLOOP.
+  ENDIF.
+ENDFORM.                    " CALL_BAPI_F02
+*&---------------------------------------------------------------------*
+*&      Form  GET_DATA_FROM_FTP_NEW
+*&---------------------------------------------------------------------*
+FORM get_data_from_ftp_new .
+  PERFORM get_ftp_files.
+ENDFORM.                    " GET_DATA_FROM_FTP_NEW
+*&---------------------------------------------------------------------*
+*&      Form  GET_FTP_FILES
+*&---------------------------------------------------------------------*
+FORM get_ftp_files .
+
+  DATA: l_lcd_cmd1(80) TYPE c.
+  DATA: l_get_cmd1(80) TYPE c.
+  DATA: l_lcd_file     TYPE rlgrap-filename,
+        l_sap_location TYPE zet_gen_params-param_id, "
+        l_param_val    TYPE zet_gen_params-param_val,
+        lv_filename    TYPE char64,
+        lv_bukrs       TYPE bukrs,
+        lv_pdate       TYPE budat.
+
+
+
+  CLEAR : result,lv_tabix,flag,it_db_files1.
+  IF p_cop IS NOT INITIAL.
+    PERFORM cop.
+    "--added by prabodh on 01.07.2026
+  ELSEIF p_gld IS NOT INITIAL.
+    PERFORM gld.
+    "--added by prabodh on 01.07.2026
+  ELSEIF p_ret IS NOT INITIAL.
+    PERFORM retail.
+  ELSEIF a3s_cfg IS NOT INITIAL.
+    PERFORM a3s_cfg.
+  ENDIF.
+
+  IF result[] IS INITIAL.
+
+    MESSAGE 'No new file for process' TYPE 'E'.
+    EXIT.
+  ENDIF.
+
+
+  v_file = p_file.
+  REFRESH it_data.
+  DO.
+
+
+    IF flag = 0.
+      lv_tabix = sy-tabix.
+    ELSE.
+      lv_tabix = lv_tabix + 1.
+    ENDIF.
+    CLEAR wa_file.
+    READ DATASET v_file INTO lv_data.
+    IF sy-subrc = 0.
+
+
+      flag = 1.
+      DATA : lv_trans_date     TYPE c LENGTH 10,
+             lv_due_date       TYPE c LENGTH 10,
+             lv_gen_desc11     TYPE c LENGTH 10,
+             lv_trans_date4    TYPE c LENGTH 10,
+             lv_gen_date3      TYPE c LENGTH 10,
+             lv_base_amount    TYPE c LENGTH 18,
+             v_comp_code       TYPE zest_fi_inbound-comp_code,
+             v_line_no         TYPE i,
+             prev_journal_type TYPE zest_fi_inbound-journal_type.
+
+      IF lv_tabix > 1.
+
+        SPLIT lv_data AT ','
+        INTO wa_data-comp_code
+             wa_data-co_code
+             wa_data-budget_code
+             wa_data-account_code
+             wa_data-monat
+             wa_data-analysis_code1
+             wa_data-analysis_code2
+             wa_data-analysis_code3
+             wa_data-analysis_code4
+             wa_data-analysis_code5
+             wa_data-analysis_code6
+             wa_data-analysis_code7
+             wa_data-analysis_code8
+             wa_data-analysis_code9
+             wa_data-analysis_code10
+             wa_data-waers
+             wa_data-debit_credit
+             wa_data-description
+             wa_data-journal_source
+             wa_data-journal_type
+             lv_base_amount
+             lv_trans_date
+             lv_due_date
+             wa_data-trans_ref
+             wa_data-account_code2
+             wa_data-account_period3
+             wa_data-gen_desc
+             wa_data-gen_desc2
+             wa_data-gen_desc3
+             wa_data-gen_desc4
+             wa_data-gen_desc5
+             wa_data-gen_desc6
+             wa_data-gen_desc7
+             wa_data-gen_desc8
+             wa_data-gen_desc9
+             wa_data-gen_desc10
+             lv_gen_desc11
+             wa_data-gen_desc12
+             wa_data-gen_desc13
+             wa_data-gen_desc14
+             wa_data-gen_desc15
+             wa_data-gen_desc16
+             wa_data-gen_desc17
+             wa_data-gen_desc18
+             wa_data-gen_desc19
+             wa_data-gen_desc20
+             wa_data-gen_date1
+             lv_trans_date4
+             lv_gen_date3  .
+
+
+        wa_data-base_amount = lv_base_amount.
+
+
+        PERFORM date_internal USING lv_trans_date CHANGING wa_data-trans_date.
+        PERFORM date_internal USING lv_due_date CHANGING wa_data-due_date.
+        PERFORM date_internal USING lv_gen_desc11 CHANGING wa_data-gen_desc11.
+        PERFORM date_internal USING lv_trans_date4 CHANGING wa_data-trans_date4.
+        PERFORM date_internal USING lv_gen_date3 CHANGING wa_data-gen_date3.
+
+        IF wa_data-gen_desc13 IS INITIAL.
+          wa_data-gen_desc13 = wa_fi_int_file-file_name = p_file.
+        ENDIF.
+
+        v_line_no = v_line_no + 1.
+        wa_data-file_line_no = v_line_no.
+        prev_journal_type = wa_data-journal_type.
+
+*********************************************************************************
+
+*        IF WA_DATA-ANALYSIS_CODE6 = 'C AND IB'.
+*          WA_DATA-ANALYSIS_CODE6 = 'C&IB'.
+*        ENDIF. "commented by sufyan(02.09.2021)
+
+        READ TABLE it_map INTO wa_map WITH KEY zdoc_typ = wa_data-journal_type  "added by sufyan(02.09.2021) for ac6
+                                                      zac6 = wa_data-analysis_code6.
+        IF sy-subrc = 0.
+          wa_data-analysis_code6 = wa_map-zrac6.
+        ELSE.
+          wa_data-analysis_code6 = wa_data-analysis_code6.
+        ENDIF.
+
+        READ TABLE it_map INTO wa_map WITH KEY zdoc_typ = wa_data-journal_type  "added by sufyan(02.09.2021) for ac7
+                                                     zac7 = wa_data-analysis_code7.
+        IF sy-subrc = 0.
+          wa_data-analysis_code7 = wa_map-zrac7.
+        ELSE.
+          wa_data-analysis_code7 = wa_data-analysis_code7.
+        ENDIF.
+
+
+
+        "Added by Vijay 06/11/23   "To get fiscal year so as to fetch entries from bkpf table based on fiscal year
+        IF p_ret = 'X'.
+          lv_bukrs = wa_data-comp_code.
+          lv_pdate = wa_data-trans_date4.
+
+          CALL FUNCTION 'BAPI_COMPANYCODE_GET_PERIOD'
+            EXPORTING
+              companycodeid = lv_bukrs
+              posting_date  = lv_pdate
+            IMPORTING
+              fiscal_year   = v_fiscyear
+              fiscal_period = v_fiscperiod.
+          CLEAR : lv_bukrs,lv_pdate.
+        ELSE.
+          lv_bukrs = wa_data-comp_code.
+          lv_pdate = wa_data-trans_date.
+
+          CALL FUNCTION 'BAPI_COMPANYCODE_GET_PERIOD'
+            EXPORTING
+              companycodeid = lv_bukrs
+              posting_date  = lv_pdate
+            IMPORTING
+              fiscal_year   = v_fiscyear
+              fiscal_period = v_fiscperiod.
+          CLEAR : lv_bukrs,lv_pdate.
+        ENDIF.
+        gw_gjahr-gjahr = v_fiscyear.
+        APPEND gw_gjahr TO gt_gjahr.
+        CLEAR gw_gjahr.
+
+        IF lv_filename IS INITIAL.
+          lv_filename = wa_data-gen_desc13.
+        ENDIF.
+        "
+
+
+
+
+
+        CLEAR : wa_file-gen_desc, wa_file-gen_desc14.
+        IF wa_data-comp_code IS NOT INITIAL.
+          APPEND wa_data TO it_data.
+        ENDIF.
+        CLEAR wa_data.
+
+      ENDIF.
+
+    ELSE.
+      EXIT.
+    ENDIF.
+
+  ENDDO.
+
+  TRANSLATE lv_filename TO UPPER CASE.
+*  wa_fi_int_file-file_name = result-name.
+  wa_fi_int_file-file_name = lv_filename.
+  wa_fi_int_file-bukrs     = wa_bukrs_map-bukrs.
+  wa_fi_int_file-interface = g_int.
+  APPEND wa_fi_int_file TO it_fi_int_file.
+
+  CLOSE DATASET v_file.
+
+  "added by vijay 06/11/23
+  SORT gt_gjahr BY gjahr.
+  DELETE ADJACENT DUPLICATES FROM gt_gjahr COMPARING gjahr.
+  IF gt_gjahr IS NOT INITIAL.
+    SELECT bktxt
+           cpudt
+           cputm
+           usnam
+      FROM bkpf
+      INTO TABLE gt_bkpf
+      FOR ALL ENTRIES IN gt_gjahr
+      WHERE bukrs = cs_1200
+        AND bktxt = wa_fi_int_file-file_name
+        AND gjahr = gt_gjahr-gjahr
+        AND blart IN (cs_zf,cs_zt).
+  ENDIF.
+  "
+
+  CLEAR wa_data.
+  LOOP AT it_data INTO wa_data.
+    wa_file-comp_code            =         wa_data-comp_code        .
+    wa_file-co_code              =         wa_data-co_code          .
+    wa_file-budget_code          =         wa_data-budget_code      .
+    wa_file-account_code         =         wa_data-account_code     .
+    wa_file-monat                =         wa_data-monat            .
+    wa_file-analysis_code1       =         wa_data-analysis_code1   .
+    wa_file-analysis_code2       =         wa_data-analysis_code2   .
+    wa_file-analysis_code3       =         wa_data-analysis_code3   .
+    wa_file-analysis_code4       =         wa_data-analysis_code4   .
+    wa_file-analysis_code5       =         wa_data-analysis_code5   .
+    wa_file-analysis_code6       =         wa_data-analysis_code6   .
+    wa_file-analysis_code7       =         wa_data-analysis_code7   .
+    wa_file-analysis_code8       =         wa_data-analysis_code8   .
+    wa_file-analysis_code9       =         wa_data-analysis_code9   .
+    wa_file-analysis_code10      =         wa_data-analysis_code10  .
+    wa_file-waers                =         wa_data-waers            .
+    wa_file-debit_credit         =         wa_data-debit_credit     .
+    wa_file-description          =         wa_data-description      .
+    wa_file-journal_source       =         wa_data-journal_source   .
+    wa_file-journal_type         =         wa_data-journal_type     .
+    wa_file-base_amount          =         wa_data-base_amount      .
+    wa_file-trans_date           =         wa_data-trans_date       .
+    wa_file-due_date             =         wa_data-due_date         .
+    wa_file-trans_ref            =         wa_data-trans_ref        .
+    wa_file-account_code2        =         wa_data-account_code2    .
+    wa_file-account_period3      =         wa_data-account_period3  .
+    wa_file-gen_desc             =         wa_data-gen_desc         .
+    wa_file-gen_desc2            =         wa_data-gen_desc2        .
+    wa_file-gen_desc3            =         wa_data-gen_desc3        .
+    wa_file-gen_desc4            =         wa_data-gen_desc4        .
+    wa_file-gen_desc5            =         wa_data-gen_desc5        .
+    wa_file-gen_desc6            =         wa_data-gen_desc6        .
+    wa_file-gen_desc7            =         wa_data-gen_desc7        .
+    wa_file-gen_desc8            =         wa_data-gen_desc8        .
+    wa_file-gen_desc9            =         wa_data-gen_desc9        .
+    wa_file-gen_desc10           =         wa_data-gen_desc10       .
+    wa_file-gen_desc11           =         wa_data-gen_desc11       .
+    wa_file-gen_desc12           =         wa_data-gen_desc12       .
+    wa_file-gen_desc13           =         wa_data-gen_desc13       .
+    wa_file-gen_desc14           =         wa_data-gen_desc14       .
+    wa_file-gen_desc15           =         wa_data-gen_desc15       .
+    wa_file-gen_desc16           =         wa_data-gen_desc16       .
+    wa_file-gen_desc17           =         wa_data-gen_desc17       .
+    wa_file-gen_desc18           =         wa_data-gen_desc18       .
+    wa_file-gen_desc19           =         wa_data-gen_desc19       .
+    wa_file-gen_desc20           =         wa_data-gen_desc20       .
+    wa_file-gen_date1            =         wa_data-gen_date1        .
+    wa_file-trans_date4          =         wa_data-trans_date4      .
+    wa_file-gen_date3            =         wa_data-gen_date3        .
+    wa_file-file_line_no         =         wa_data-file_line_no     .
+
+
+*    IF WA_DATA-ANALYSIS_CODE6 = 'C AND IB'.
+*      WA_DATA-ANALYSIS_CODE6 = 'C&IB'.
+*    ENDIF.
+*
+*    IF WA_FILE-ANALYSIS_CODE6 = 'C AND IB'.
+*      WA_FILE-ANALYSIS_CODE6 = 'C&IB'.
+*    ENDIF.
+*
+*    IF WA_FILE-ANALYSIS_CODE6 = 'Structured Finance'.
+*      WA_FILE-ANALYSIS_CODE6 = 'Struc Fin'.
+*    ELSEIF WA_FILE-ANALYSIS_CODE6 = 'Project Finance'.
+*      WA_FILE-ANALYSIS_CODE6  = 'Proj Fin'.
+*    ELSEIF WA_FILE-ANALYSIS_CODE6 = 'Supply Chain'.
+*      WA_FILE-ANALYSIS_CODE6  = 'Supply Chn'.
+*    ENDIF.    "commented by sufyan as already read above
+
+
+
+    CLEAR : wa_t005u,lv_bland.
+    CONDENSE wa_file-gen_desc.
+    lv_bland = wa_file-gen_desc.
+    CLEAR :lv_length.
+    lv_length = strlen( lv_bland ).
+
+
+    IF lv_length < 2.
+      IF a3s_cfg = 'X' AND lv_bland < 10.
+        CONCATENATE '0' lv_bland INTO lv_bland.
+      ENDIF.
+
+      IF p_cop = 'X' AND lv_bland < 10.
+        CONCATENATE '0' lv_bland INTO lv_bland.
+      ENDIF.
+      "--added by prabodh on 01.07.2026
+      IF p_gld = 'X' AND lv_bland < 10.
+        CONCATENATE '0' lv_bland INTO lv_bland.
+      ENDIF.
+      "--added by prabodh on 01.07.2026
+*      IF P_RET = 'X' AND LV_BLAND < 10.                            "Commented By Vijay Gupta 29/01/2020
+*        CONCATENATE '0' LV_BLAND INTO LV_BLAND.
+*      ENDIF.
+    ENDIF.
+
+**********************Added By Vijay Gupta 29/01/2020
+    IF p_ret = 'X'.
+
+      CLEAR wa_zretail_states.
+      READ TABLE it_zretail_states INTO wa_zretail_states
+                                    WITH KEY gst_s_c_l = wa_file-gen_desc.
+      IF sy-subrc EQ 0.
+        CLEAR lv_bland.
+        lv_bland = wa_zretail_states-region.
+      ENDIF.
+    ENDIF.
+
+**************************
+
+    READ TABLE it_t005u INTO wa_t005u WITH KEY land1 = 'IN' bland = lv_bland.
+    IF sy-subrc IS INITIAL.
+      CLEAR : wa_file-gen_desc.
+      wa_file-gen_desc  = wa_t005u-bezei.
+    ENDIF.
+    CLEAR : wa_file-gen_desc14.
+
+    APPEND wa_file TO it_file.
+    CLEAR: wa_file, wa_data.
+
+  ENDLOOP.
+
+ENDFORM.                    " GET_FTP_FILES
+*&---------------------------------------------------------------------*
+*&      Form  SEND_MAIL
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+*&---------------------------------------------------------------------*
+*&      Form  COP
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM cop .
+  IF sy-sysid = 'AET' OR sy-sysid = 'AED'.
+    patho1 = '\\10.21.35.53\FinnOne\Error\'.   "'\\10.23.235.19\FinnOne\Error\'.   "Changed by Vijay 19/7/21
+    patho2 = '\\10.21.35.53\FinnOne\Sucess\'. "'\\10.23.235.19\FinnOne\Sucess\'.  "Changed by Vijay 19/7/21
+    pathof = '_F.csv'.
+    pathos = '_S.csv'.
+
+    CALL FUNCTION 'RZL_READ_DIR_LOCAL'
+      EXPORTING
+        name           = '\\10.21.35.53\FinnOne\Input\'   "'\\10.23.235.19\FinnOne\Input\'   "Changed by Vijay 19/7/21
+      TABLES
+        file_tbl       = result
+      EXCEPTIONS
+        argument_error = 1
+        not_found      = 2
+        OTHERS         = 3.
+    IF sy-subrc <> 0.
+      MESSAGE ID sy-msgid TYPE sy-msgty NUMBER sy-msgno
+              WITH sy-msgv1 sy-msgv2 sy-msgv3 sy-msgv4.
+    ENDIF.
+
+  ENDIF.
+
+  IF sy-sysid = 'AEP'.
+    patho1 = '\\10.1.62.154\FinnOne\Error\'.
+    patho2 = '\\10.1.62.154\FinnOne\Sucess\'.
+    pathof = '_F.csv'.
+    pathos = '_S.csv'.
+
+    CALL FUNCTION 'RZL_READ_DIR_LOCAL'
+      EXPORTING
+        name           = '\\10.1.62.154\FinnOne\Input\'
+      TABLES
+        file_tbl       = result
+      EXCEPTIONS
+        argument_error = 1
+        not_found      = 2
+        OTHERS         = 3.
+    IF sy-subrc <> 0.
+      MESSAGE ID sy-msgid TYPE sy-msgty NUMBER sy-msgno
+              WITH sy-msgv1 sy-msgv2 sy-msgv3 sy-msgv4.
+    ENDIF.
+  ENDIF.
+
+  SELECT * FROM zet_fi_int_file INTO TABLE it_db_files1
+                                    WHERE interface = g_int.
+
+  DO 1 TIMES.
+    LOOP AT result INTO result.
+*      CONCATENATE RESULT-NAME  "'\\10.23.235.19\FinnOne\Input\' RESULT-NAME
+*      INTO V_FILE.
+      v_file = result-name.
+      TRANSLATE v_file TO UPPER CASE.
+      IF result-name NS '.CSV'.
+        DELETE result.
+      ENDIF.
+*      READ TABLE it_db_files1 INTO wa_db_files1 WITH KEY file_name = v_file.
+*      IF sy-subrc EQ 0.
+*        DELETE result.
+*      ENDIF.
+    ENDLOOP.
+  ENDDO.
+  IF sy-sysid = 'AEP'.
+    READ TABLE result INTO result INDEX 1.
+    IF sy-subrc EQ 0.
+      CONCATENATE  '\\10.1.62.154\FinnOne\Input\' result-name
+      INTO p_file.
+
+      file_name1 = result-name.
+
+      OPEN DATASET p_file FOR INPUT IN TEXT MODE ENCODING DEFAULT.
+      IF sy-subrc <> 0.
+        WRITE: 'Unable to Open the file ', p_file.
+        EXIT.
+      ENDIF.
+    ENDIF.
+  ELSE.
+    READ TABLE result INTO result INDEX 1.
+    IF sy-subrc EQ 0.
+      CONCATENATE  '\\10.21.35.53\FinnOne\Input\' result-name
+      INTO p_file.
+
+      file_name1 = result-name.
+
+      OPEN DATASET p_file FOR INPUT IN TEXT MODE ENCODING DEFAULT.
+      IF sy-subrc <> 0.
+        WRITE: 'Unable to Open the file ', p_file.
+        EXIT.
+      ENDIF.
+    ENDIF.
+  ENDIF.
+ENDFORM.
+*&---------------------------------------------------------------------*
+*&      Form  RETAIL
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM retail .
+  """----------FOR DEV-------------------------------------------------------------------------
+  IF ( sy-mandt EQ '300' OR sy-mandt EQ '120') AND ( sy-sysid = 'AET' OR sy-sysid = 'AED').
+    patho1 = '\\10.21.35.53\FinnOne\Retail Error\'.  "'\\10.23.235.19\FinnOne\Retail Error\'.   "Changed by Vijay 19/7/21
+    patho2 = '\\10.21.35.53\FinnOne\Retail Sucess\'. " '\\10.23.235.19\FinnOne\Retail Sucess\'. "Changed by Vijay 19/7/21
+    pathof = '_F.csv'.
+    pathos = '_S.csv'.
+
+    CALL FUNCTION 'RZL_READ_DIR_LOCAL'
+      EXPORTING
+        name           = '\\10.21.35.53\FinnOne\Retail Input\'   "'\\10.23.235.19\FinnOne\Retail Input\' "Changed by Vijay 19/7/21
+      TABLES
+        file_tbl       = result
+      EXCEPTIONS
+        argument_error = 1
+        not_found      = 2
+        OTHERS         = 3.
+    IF sy-subrc <> 0.
+      MESSAGE ID sy-msgid TYPE sy-msgty NUMBER sy-msgno
+              WITH sy-msgv1 sy-msgv2 sy-msgv3 sy-msgv4.
+    ENDIF.
+
+  ENDIF.
+
+
+  IF sy-mandt EQ '300' AND sy-sysid = 'AEP'.
+*    PATHO1 = '\\10.1.62.154\FinnOne\Retail Error\'.
+    patho1 = 'D:\FinnOne\Retail Error\'.
+*    PATHO2 = '\\10.1.62.154\FinnOne\Retail Sucess\'.
+    patho2 = 'D:\FinnOne\Retail Sucess\'.
+    pathof = '_F.csv'.
+    pathos = '_S.csv'.
+
+    CALL FUNCTION 'RZL_READ_DIR_LOCAL'
+      EXPORTING
+        name           = 'D:\FinnOne\Retail Input\'
+      TABLES
+        file_tbl       = result
+      EXCEPTIONS
+        argument_error = 1
+        not_found      = 2
+        OTHERS         = 3.
+    IF sy-subrc <> 0.
+      MESSAGE ID sy-msgid TYPE sy-msgty NUMBER sy-msgno
+              WITH sy-msgv1 sy-msgv2 sy-msgv3 sy-msgv4.
+    ENDIF.
+  ENDIF.
+
+
+  SELECT * FROM zet_fi_int_file INTO TABLE it_db_files1
+                                    WHERE interface = g_int.
+
+  DO 1 TIMES.
+    LOOP AT result INTO result.
+*      CONCATENATE  '\\10.23.235.19\FinnOne\Retail Input\' RESULT-NAME
+*      INTO V_FILE.
+      v_file = result-name.
+      TRANSLATE v_file TO UPPER CASE.
+      IF result-name NS '.CSV'.
+        DELETE result.
+      ENDIF.
+*      READ TABLE it_db_files1 INTO wa_db_files1 WITH KEY file_name = v_file.
+*      IF sy-subrc EQ 0.
+*        DELETE result.
+*      ENDIF.
+    ENDLOOP.
+  ENDDO.
+
+  IF sy-sysid = 'AEP'.
+    READ TABLE result INTO result INDEX 1.
+    IF sy-subrc EQ 0.
+*      CONCATENATE  '\\\10.1.62.154\FinnOne\Retail Input\' RESULT-NAME
+      CONCATENATE  'D:\FinnOne\Retail Input\' result-name
+      INTO p_file.
+
+      file_name1 = result-name.
+
+      OPEN DATASET p_file FOR INPUT IN TEXT MODE ENCODING DEFAULT.
+      IF sy-subrc <> 0.
+        WRITE: 'Unable to Open the file ', p_file.
+        EXIT.
+      ENDIF.
+    ENDIF.
+  ELSE.
+    READ TABLE result INTO result INDEX 1.
+    IF sy-subrc EQ 0.
+      CONCATENATE  '\\10.21.35.53\FinnOne\Retail Input\' result-name
+      INTO p_file.
+
+      file_name1 = result-name.
+
+      OPEN DATASET p_file FOR INPUT IN TEXT MODE ENCODING DEFAULT.
+      IF sy-subrc <> 0.
+        WRITE: 'Unable to Open the file ', p_file.
+        EXIT.
+      ENDIF.
+    ENDIF.
+  ENDIF.
+
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*&      Form  A3S_CFG
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM a3s_cfg .
+  """----------FOR DEV-------------------------------------------------------------------------
+  IF sy-mandt EQ '300' OR sy-mandt EQ '120' AND sy-sysid = 'AET' OR sy-sysid = 'AED'.
+    patho1 = '\\10.21.35.53\A3S\Error\'.   " '\\10.23.235.19\A3S\Error\'.       "Changed by Vijay 19/7/21
+    patho2 = '\\10.21.35.53\AES\Sucess\'.   "'\\10.23.235.19\AES\Sucess\'.      "Changed by Vijay 19/7/21
+    pathof = '_F.csv'.
+    pathos = '_S.csv'.
+
+    CALL FUNCTION 'RZL_READ_DIR_LOCAL'
+      EXPORTING
+        name           = '\\10.21.35.53\A3S\Input\'  "'\\10.23.235.19\A3S\Input\'   "Changed by Vijay 19/7/21
+      TABLES
+        file_tbl       = result
+      EXCEPTIONS
+        argument_error = 1
+        not_found      = 2
+        OTHERS         = 3.
+    IF sy-subrc <> 0.
+      MESSAGE ID sy-msgid TYPE sy-msgty NUMBER sy-msgno
+              WITH sy-msgv1 sy-msgv2 sy-msgv3 sy-msgv4.
+    ENDIF.
+
+  ENDIF.
+
+
+  IF sy-mandt EQ '300' AND sy-sysid = 'AEP'.
+    patho1 = '\\10.1.62.154\A3S\Error\'.
+    patho2 = '\\10.1.62.154\AES\Sucess\'.
+    pathof = '_F.csv'.
+    pathos = '_S.csv'.
+
+    CALL FUNCTION 'RZL_READ_DIR_LOCAL'
+      EXPORTING
+        name           = '\\10.1.62.154\A3S\Input\'
+      TABLES
+        file_tbl       = result
+      EXCEPTIONS
+        argument_error = 1
+        not_found      = 2
+        OTHERS         = 3.
+    IF sy-subrc <> 0.
+      MESSAGE ID sy-msgid TYPE sy-msgty NUMBER sy-msgno
+              WITH sy-msgv1 sy-msgv2 sy-msgv3 sy-msgv4.
+    ENDIF.
+  ENDIF.
+
+
+  SELECT * FROM zet_fi_int_file INTO TABLE it_db_files1
+                                    WHERE interface = g_int.
+
+  DO 1 TIMES.
+    LOOP AT result INTO result.
+*      CONCATENATE  '\\10.23.235.19\A3S\Input\' RESULT-NAME
+*      INTO V_FILE.
+      v_file = result-name.
+      TRANSLATE v_file TO UPPER CASE.
+      IF result-name NS '.CSV'.
+        DELETE result.
+      ENDIF.
+      READ TABLE it_db_files1 INTO wa_db_files1 WITH KEY file_name = v_file.
+      IF sy-subrc EQ 0.
+        DELETE result.
+      ENDIF.
+    ENDLOOP.
+  ENDDO.
+
+  IF sy-sysid = 'AEP'.
+    READ TABLE result INTO result INDEX 1.
+    IF sy-subrc EQ 0.
+      CONCATENATE  '\\10.1.62.154\A3S\Input\' result-name
+      INTO p_file.
+
+      file_name1 = result-name.
+
+      OPEN DATASET p_file FOR INPUT IN TEXT MODE ENCODING DEFAULT.
+      IF sy-subrc <> 0.
+        WRITE: 'Unable to Open the file ', p_file.
+        EXIT.
+      ENDIF.
+    ENDIF.
+  ELSE.
+    READ TABLE result INTO result INDEX 1.
+    IF sy-subrc EQ 0.
+      CONCATENATE  '\\10.21.35.53\A3S\Input\' result-name
+      INTO p_file.
+
+      file_name1 = result-name.
+
+      OPEN DATASET p_file FOR INPUT IN TEXT MODE ENCODING DEFAULT.
+      IF sy-subrc <> 0.
+        WRITE: 'Unable to Open the file ', p_file.
+        EXIT.
+      ENDIF.
+    ENDIF.
+  ENDIF.
+ENDFORM.
+*&---------------------------------------------------------------------*
+*&      Form  CLEARING
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM clearing .
+  DATA: tit_file  TYPE TABLE OF zest_fi_inbound,
+        pwa_file  TYPE zest_fi_inbound,
+        twa_file1 TYPE zest_fi_inbound.
+
+  DATA: v_hb_flag TYPE c.
+  CLEAR :l_cnt1,cl_check.
+  l_cnt1 = gv_lines - 1.
+
+  SORT it_filet BY analysis_code10 trans_date trans_date4 ASCENDING.
+  READ TABLE it_filet INTO twa_file1 INDEX l_cnt1.
+  IF sy-subrc EQ 0.
+
+    CALL FUNCTION 'CONVERSION_EXIT_ALPHA_INPUT'
+      EXPORTING
+        input  = gv_999_glac
+      IMPORTING
+        output = wa_bapigl-gl_account.
+
+    wa_bapigl-itemno_acc  = l_cnt.
+    wa_bapigl-comp_code   = wa_bapihead-comp_code.
+    wa_bapigl-doc_type    = wa_bapihead-doc_type.
+    wa_bapigl-pstng_date  = wa_bapihead-pstng_date.
+    wa_bapigl-value_date  = wa_bapihead-pstng_date.
+    wa_bapigl-segment     = 'COMM'.
+
+    CALL FUNCTION 'CONVERSION_EXIT_ALPHA_INPUT'
+      EXPORTING
+        input  = gv_999_prctr
+      IMPORTING
+        output = gv_999_prctr.
+
+    wa_bapigl-profit_ctr = gv_999_prctr.
+
+    wa_bapigl-fisc_year     = v_fiscyear.
+    wa_bapigl-fis_period    = v_fiscperiod.
+    wa_bapigl-item_text     = '998 Offsetting Entry'.
+
+    APPEND wa_bapigl TO it_bapigl.
+    CLEAR :wa_bapigl.
+
+    wa_bapiamt-itemno_acc   = l_cnt.
+    wa_bapiamt-curr_type    = '00'.
+    wa_bapiamt-currency     = 'INR'.
+    wa_bapiamt-amt_doccur   = gv_999_amt.
+
+    wa_bapiamt-amt_doccur = wa_bapiamt-amt_doccur * ( - 1 ).
+    gv_999_amt              = gv_999_amt * -1 .
+    cl_check = 'X'.
+    APPEND wa_bapiamt TO it_bapiamt.
+    CLEAR :wa_bapiamt,twa_file1.
+
+
+
+  ENDIF.
+ENDFORM.
+
+*&---------------------------------------------------------------------*
+*&      Form  DATE_INTERNAL
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*      --> P_DATE_EX  text
+*      <-- P_DATE_IN  text
+*----------------------------------------------------------------------*
+FORM date_internal  USING    p_date_ex
+                    CHANGING p_date_in .
+
+  REPLACE ALL OCCURRENCES OF '/' IN p_date_ex WITH '.'.
+  REPLACE ALL OCCURRENCES OF '\' IN p_date_ex WITH '.'.
+  REPLACE ALL OCCURRENCES OF ',' IN p_date_ex WITH '.'.
+  REPLACE ALL OCCURRENCES OF '-' IN p_date_ex WITH '.'.
+
+  CALL FUNCTION 'CONVERT_DATE_TO_INTERNAL'
+    EXPORTING
+      date_external            = p_date_ex
+*     ACCEPT_INITIAL_DATE      =
+    IMPORTING
+      date_internal            = p_date_in
+    EXCEPTIONS
+      date_external_is_invalid = 1
+      OTHERS                   = 2.
+  IF sy-subrc <> 0.
+* Implement suitable error handling here
+  ENDIF.
+
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*&      Form  DATA_TRANSFER
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM data_transfer .
+*  REFRESH IT_DATA.
+*  MOVE-CORRESPONDING IT_FILE[] TO IT_DATA[].   "Commented By Vijay Gupta 26/02/2021
+  LOOP AT it_data INTO wa_data.
+    CONCATENATE
+     wa_data-comp_code       ','
+     wa_data-co_code         ','
+     wa_data-budget_code     ','
+     wa_data-account_code    ','
+     wa_data-monat           ','
+     wa_data-analysis_code1  ','
+     wa_data-analysis_code2  ','
+     wa_data-analysis_code3  ','
+     wa_data-analysis_code4  ','
+     wa_data-analysis_code5  ','
+     wa_data-analysis_code6  ','
+     wa_data-analysis_code7  ','
+     wa_data-analysis_code8  ','
+     wa_data-analysis_code9  ','
+     wa_data-analysis_code10 ','
+     wa_data-waers           ','
+     wa_data-debit_credit    ','
+     wa_data-description     ','
+     wa_data-journal_source  ','
+     wa_data-journal_type    ','
+     wa_data-base_amount     ','
+     wa_data-trans_date      ','
+     wa_data-due_date        ','
+     wa_data-trans_ref       ','
+     wa_data-account_code2   ','
+     wa_data-account_period3 ','
+     wa_data-gen_desc        ','
+     wa_data-gen_desc2       ','
+     wa_data-gen_desc3       ','
+     wa_data-gen_desc4       ','
+     wa_data-gen_desc5       ','
+     wa_data-gen_desc6       ','
+     wa_data-gen_desc7       ','
+     wa_data-gen_desc8       ','
+     wa_data-gen_desc9       ','
+     wa_data-gen_desc10      ','
+     wa_data-gen_desc11      ','
+     wa_data-gen_desc12      ','
+     wa_data-gen_desc13      ','
+     wa_data-gen_desc14      ','
+     wa_data-gen_desc15      ','
+     wa_data-gen_desc16      ','
+     wa_data-gen_desc17      ','
+     wa_data-gen_desc18      ','
+     wa_data-gen_desc19      ','
+     wa_data-gen_desc20      ','
+     wa_data-gen_date1       ','
+     wa_data-trans_date4     ','
+     wa_data-gen_date3
+     INTO lv_data.
+    TRANSFER lv_data TO gv_file.
+    CLEAR wa_file.
+  ENDLOOP.
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*&      Form  A3S_UPLOAD
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM a3s_upload .
+
+  DATA: v_excel TYPE rlgrap-filename.
+  DATA: v_comp_code TYPE zest_fi_inbound-comp_code,
+        v_line_no   TYPE i.
+  DATA: it_raw TYPE truxs_t_text_data.
+
+  DATA : lv_trans_date     TYPE c LENGTH 10,
+         lv_due_date       TYPE c LENGTH 10,
+         lv_gen_desc11     TYPE c LENGTH 10,
+         lv_trans_date4    TYPE c LENGTH 10,
+         lv_gen_date3      TYPE c LENGTH 10,
+         lv_base_amount    TYPE c LENGTH 18,
+         prev_journal_type TYPE zest_fi_inbound-journal_type.
+
+  CALL FUNCTION 'GUI_UPLOAD'
+    EXPORTING
+      filename                = file_str
+    TABLES
+      data_tab                = it_data1
+    EXCEPTIONS
+      file_open_error         = 1
+      file_read_error         = 2
+      no_batch                = 3
+      gui_refuse_filetransfer = 4
+      invalid_type            = 5
+      no_authority            = 6
+      unknown_error           = 7
+      bad_data_format         = 8
+      header_not_allowed      = 9
+      separator_not_allowed   = 10
+      header_too_long         = 11
+      unknown_dp_error        = 12
+      access_denied           = 13
+      dp_out_of_memory        = 14
+      disk_full               = 15
+      dp_timeout              = 16
+      OTHERS                  = 17.
+  IF sy-subrc <> 0.
+* Implement suitable error handling here
+  ENDIF.
+
+*
+  LOOP AT it_data1 INTO wa_data.
+
+    IF sy-tabix > 1.
+
+      SPLIT wa_data AT ','
+         INTO wa_data-comp_code
+              wa_data-co_code
+              wa_data-budget_code
+              wa_data-account_code
+              wa_data-monat
+              wa_data-analysis_code1
+              wa_data-analysis_code2
+              wa_data-analysis_code3
+              wa_data-analysis_code4
+              wa_data-analysis_code5
+              wa_data-analysis_code6
+              wa_data-analysis_code7
+              wa_data-analysis_code8
+              wa_data-analysis_code9
+              wa_data-analysis_code10
+              wa_data-waers
+              wa_data-debit_credit
+              wa_data-description
+              wa_data-journal_source
+              wa_data-journal_type
+              lv_base_amount          "WA_file-BASE_AMOUNT
+              lv_trans_date                "wa_file-trans_date
+              lv_due_date         "wa_file-due_date
+              wa_data-trans_ref
+              wa_data-account_code2
+              wa_data-account_period3
+              wa_data-gen_desc
+              wa_data-gen_desc2
+              wa_data-gen_desc3
+              wa_data-gen_desc4
+              wa_data-gen_desc5
+              wa_data-gen_desc6
+              wa_data-gen_desc7
+              wa_data-gen_desc8
+              wa_data-gen_desc9
+              wa_data-gen_desc10
+              lv_gen_desc11              "wa_file-gen_desc11
+              wa_data-gen_desc12
+              wa_data-gen_desc13
+              wa_data-gen_desc14
+              wa_data-gen_desc15
+              wa_data-gen_desc16
+              wa_data-gen_desc17
+              wa_data-gen_desc18
+              wa_data-gen_desc19
+              wa_data-gen_desc20
+              wa_data-gen_date1
+              lv_trans_date4              "wa_file-trans_date4
+              lv_gen_date3  .              " wa_file-gen_date3.
+*        IF sy-subrc = 0.
+*
+      wa_data-base_amount = lv_base_amount.
+
+*          PERFORM get_comp_mapping USING v_comp_code CHANGING wa_data-bukrs.
+      PERFORM date_internal USING lv_trans_date CHANGING wa_data-trans_date.
+      PERFORM date_internal USING lv_due_date CHANGING wa_data-due_date.
+      PERFORM date_internal USING lv_gen_desc11 CHANGING wa_data-gen_desc11.
+      PERFORM date_internal USING lv_trans_date4 CHANGING wa_data-trans_date4.
+      PERFORM date_internal USING lv_gen_date3 CHANGING wa_data-gen_date3.
+
+      IF wa_data-gen_desc13 IS INITIAL.
+        wa_data-gen_desc13 = wa_fi_int_file-file_name = p_file.
+      ENDIF.
+
+      v_line_no = v_line_no + 1.
+      wa_data-file_line_no = v_line_no.
+      prev_journal_type = wa_data-journal_type.
+
+*********************************************************************************
+
+*      IF WA_DATA-ANALYSIS_CODE6 = 'C AND IB'.
+*        WA_DATA-ANALYSIS_CODE6 = 'C&IB'.
+*      ENDIF.   "commented by sufyan(02.09.2021)
+
+      "added by sufyan(02.09.2021)
+      READ TABLE it_map INTO wa_map WITH KEY zdoc_typ = wa_data-journal_type  "added by sufyan(02.09.2021) for ac6
+                                                      zac6 = wa_data-analysis_code6.
+      IF sy-subrc = 0.
+        wa_data-analysis_code6 = wa_map-zrac6.
+      ELSE.
+        wa_data-analysis_code6 = wa_data-analysis_code6.
+      ENDIF.
+
+      READ TABLE it_map INTO wa_map WITH KEY zdoc_typ = wa_data-journal_type  "added by sufyan(02.09.2021) for ac7
+                                                   zac7 = wa_data-analysis_code7.
+      IF sy-subrc = 0.
+        wa_data-analysis_code7 = wa_map-zrac7.
+      ELSE.
+        wa_data-analysis_code7 = wa_data-analysis_code7.
+      ENDIF.
+
+
+********************************************************************************
+      CLEAR : wa_t005u,lv_bland.
+      CONDENSE : wa_data-gen_desc.
+      lv_bland = wa_data-gen_desc.
+
+      CLEAR :lv_length.
+      lv_length = strlen( lv_bland ).
+
+      IF lv_length < 2.
+
+        IF a3s_cfg = 'X' AND lv_bland < 10.
+          CONCATENATE '0' lv_bland INTO lv_bland.
+        ENDIF.
+
+        IF p_cop = 'X' AND lv_bland < 10.                      "ADDED BY POOJA 19.10.2020------------------
+          CONCATENATE '0' lv_bland INTO lv_bland.
+        ENDIF.
+        "--added by prabodh on 01.07.2026
+        IF p_gld = 'X' AND lv_bland < 10.
+          CONCATENATE '0' lv_bland INTO lv_bland.
+        ENDIF.
+        "--added by prabodh on 01.07.2026
+      ENDIF.
+
+*      IF P_RET = 'X' AND LV_BLAND < 10.
+*        CONCATENATE '0' LV_BLAND INTO LV_BLAND.
+*      ENDIF.
+
+      ""---------------END-----------
+
+**********************Added By Vijay Gupta 29/01/2020
+      IF p_ret = 'X'.
+
+        CLEAR wa_zretail_states.
+        READ TABLE it_zretail_states INTO wa_zretail_states
+                                      WITH KEY gst_s_c_l = wa_file-gen_desc.
+        IF sy-subrc EQ 0.
+          CLEAR lv_bland.
+          lv_bland = wa_zretail_states-region.
+        ENDIF.
+      ENDIF.
+
+**************************
+
+      READ TABLE it_t005u INTO wa_t005u WITH KEY land1 = 'IN' bland = lv_bland.
+      IF sy-subrc IS INITIAL.
+        CLEAR : wa_data-gen_desc.
+        wa_data-gen_desc  = wa_t005u-bezei.
+      ENDIF.
+
+********************************************************************************
+*        CLEAR : WA_FILE-GEN_DESC, WA_FILE-GEN_DESC14.
+
+      APPEND wa_data TO it_data.
+      CLEAR wa_data.
+    ENDIF.
+
+  ENDLOOP.
+
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*&      Form  SEND_EMAIL
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM send_email .
+
+  CONSTANTS: gc_tab  TYPE c VALUE cl_bcs_convert=>gc_tab,
+             gc_crlf TYPE c VALUE cl_bcs_convert=>gc_crlf.
+
+  DATA send_request   TYPE REF TO cl_bcs.
+  DATA document       TYPE REF TO cl_document_bcs.
+  DATA recipient      TYPE REF TO if_recipient_bcs.
+  DATA bcs_exception  TYPE REF TO cx_bcs.
+  DATA reclist        LIKE somlreci1 OCCURS 5 WITH HEADER LINE.
+  DATA main_text      TYPE bcsy_text.
+  DATA binary_content TYPE solix_tab.
+  DATA size           TYPE so_obj_len.
+  DATA sent_to_all    TYPE os_boolean.
+  DATA mailto         TYPE adr6-smtp_addr.
+
+  TYPES : BEGIN OF lty_status,
+            gen_desc15 TYPE char255,
+            type       TYPE bapi_mtype,
+          END OF lty_status.
+
+  DATA :  ls_header TYPE thead,
+          lt_lines  TYPE STANDARD TABLE OF tline,
+          ls_lines  TYPE tline,
+          lv_lines  TYPE i,
+          lt_text   TYPE bcsy_text,
+          ls_text   TYPE soli,
+          lt_status TYPE STANDARD TABLE OF lty_status,
+          ls_status TYPE lty_status.
+
+  DATA:  lo_send_request TYPE REF TO cl_bcs VALUE IS INITIAL.
+  CLASS cl_bcs DEFINITION LOAD.
+  DATA: lo_document TYPE REF TO cl_document_bcs VALUE IS INITIAL. "document object
+  DATA : i_text TYPE bcsy_text. "Table for body
+  DATA : w_text LIKE LINE OF i_text. "work area for message body
+  DATA: lo_sender TYPE REF TO if_sender_bcs VALUE IS INITIAL. "sender
+  DATA: lo_recipient TYPE REF TO if_recipient_bcs VALUE IS INITIAL. "recipient
+
+  DATA : lv_string      TYPE string,
+         lv_data_string TYPE string,
+         lv_xstring     TYPE xstring.
+
+  DATA : lv_string1      TYPE string,
+         lv_data_string1 TYPE string,
+         lv_xstring1     TYPE xstring.
+
+  DATA: lit_binary_content  TYPE solix_tab,
+        lit_binary_content1 TYPE solix_tab,
+        l_attsubject        TYPE sood-objdes,
+        lv_subject          TYPE   so_obj_des.
+
+  DATA : p_email    TYPE so_dli_nam,
+         p_email_cc TYPE so_dli_nam.
+
+*** Calculate count
+  REFRESH : lt_status.
+
+  LOOP AT it_int_file_err INTO DATA(wa).
+    ls_status-gen_desc15 = wa-message.
+    ls_status-type       = wa-type.
+
+    APPEND ls_status TO lt_status.
+    CLEAR : ls_status.
+
+  ENDLOOP.
+
+  DATA : lv_txt TYPE char255.
+  DATA: lv_data     TYPE string.
+  DATA: lv_blank    TYPE string.
+  DATA : lv_fname TYPE char50.
+
+  DATA: bcs_error       TYPE REF TO cx_send_req_bcs,
+        lx_document_bcs TYPE REF TO cx_document_bcs,
+        lx_address_bcs  TYPE REF TO cx_address_bcs,
+        bcs_mess        TYPE string.
+
+  lv_blank = ' '.
+
+*  CONCATENATE  FILE_NAME1 'PROCESS STATUS' INTO DOCDATA-OBJ_DESCR SEPARATED BY SPACE.
+  IF p_ftp = 'X'.
+    CONCATENATE  file_name1 'PROCESS STATUS' INTO lv_subject SEPARATED BY space.
+  ELSE .
+    CONCATENATE  gv_file_name_wo_path 'PROCESS STATUS' INTO lv_subject SEPARATED BY space.
+  ENDIF.
+
+  lo_send_request = cl_bcs=>create_persistent( ).
+
+* Message body and subject
+*Set body
+  APPEND 'Hello User,' TO i_text.                           "#EC NOTEXT
+  APPEND lv_blank TO i_text.                                "#EC NOTEXT
+  CONCATENATE 'Please find the below status for processed file on' sy-sysid 'System.' INTO w_text-line SEPARATED BY space.
+  APPEND w_text TO i_text.
+  CLEAR w_text.                                             "#EC NOTEXT
+  APPEND lv_blank TO i_text.                                "#EC NOTEXT
+  CLEAR : lv_data.
+
+  IF p_ftp = 'X'.
+    CONCATENATE 'File Name : ' file_name1 INTO w_text-line SEPARATED BY space.
+  ELSE.
+    CONCATENATE 'File Name : ' gv_file_name_wo_path INTO w_text-line SEPARATED BY space.
+  ENDIF.
+  APPEND w_text TO i_text.
+  CLEAR w_text.                                             "#EC NOTEXT
+  APPEND lv_blank TO i_text.
+  CLEAR : lv_data.
+
+  IF it_int_file_err IS NOT INITIAL.
+    READ TABLE it_int_file_err TRANSPORTING NO FIELDS WITH KEY type = 'E'.
+
+    IF sy-subrc = 0.
+      CONCATENATE 'File Process Status : ' 'Failed' INTO  w_text-line SEPARATED BY space.
+    ELSE.
+      CONCATENATE 'File Process Status : ' 'Success' INTO  w_text-line SEPARATED BY space.
+    ENDIF.
+
+  ENDIF.
+  APPEND w_text TO i_text.
+  CLEAR w_text.                                             "#EC NOTEXT
+
+  CLEAR : lv_data.
+
+  APPEND lv_blank TO i_text.                                "#EC NOTEXT
+  APPEND 'Thanks and regards,' TO i_text.                   "#EC NOTEXT
+  APPEND 'Technical Team.' TO i_text.
+
+  APPEND lv_blank TO i_text.                                "#EC NOTEXT
+  APPEND lv_blank TO i_text.                                "#EC NOTEXT
+
+  APPEND 'Note: This is a system generated email. Please do not reply to this email.' TO i_text. "#EC NOTEXT
+
+  lo_document = cl_document_bcs=>create_document( "create document
+  i_type = 'RAW' "Type of document HTM, TXT etc
+  i_text =  i_text[] "email body internal table
+  i_subject = lv_subject ). "email subject here p_sub input parameter
+
+* Pass the document to send request
+  lo_send_request->set_document( lo_document ).
+
+
+
+*&---------------------------------------------------------------------*
+*&        POPULATE_TABLES
+*&---------------------------------------------------------------------*
+******************************File 1**************************************
+  TYPES :BEGIN OF ty_filog1,
+           bukrs        TYPE string,
+           interface    TYPE string,
+           file_name    TYPE string,
+           err_seq_no   TYPE string,
+           file_line_no TYPE string,
+           account_code TYPE string,
+           gen_desc15   TYPE string,
+           journal_type TYPE string,
+           gen_desc     TYPE string,
+           gen_desc12   TYPE string,
+           type         TYPE string,
+           msg_id       TYPE string,
+           msg_number   TYPE string,
+           message      TYPE string,
+           log_no       TYPE string,
+           log_msg_no   TYPE string,
+           message_v1   TYPE string,
+           message_v2   TYPE string,
+           message_v3   TYPE string,
+           message_v4   TYPE string,
+           cruser       TYPE string,
+           dcrdat       TYPE string,
+           tcrtim       TYPE string,
+           file_status  TYPE string,
+         END OF ty_filog1.
+
+  DATA : it_filog1 TYPE STANDARD TABLE OF ty_filog1,
+         wa_filog1 TYPE ty_filog1.
+
+
+  wa_filog1-bukrs         = 'Company Code'.
+  wa_filog1-interface     = 'Interface'.
+  wa_filog1-file_name     = 'File Name'.
+  wa_filog1-err_seq_no    = 'Serial Number'.
+  wa_filog1-type          = 'Message Type'.
+  wa_filog1-msg_id        = 'Message Class'.
+  wa_filog1-msg_number    = 'Message Number'.
+  wa_filog1-message       = 'Message Text'.
+  wa_filog1-log_no        = 'App. LOG: No'.
+  wa_filog1-log_msg_no    = 'App. LOG: Internal Message Srno'.
+  wa_filog1-message_v1    = 'MSG Var 1'.
+  wa_filog1-message_v2    = 'MSG Var 2'.
+  wa_filog1-message_v3    = 'MSG Var 3'.
+  wa_filog1-message_v4    = 'MSG Var 4'.
+  wa_filog1-cruser        = 'Entered BY'.
+  wa_filog1-dcrdat        = 'Entered ON'.
+  wa_filog1-tcrtim        = 'Entry TIME'.
+  wa_filog1-file_status    = 'File Status(FAIL/PASS)'.
+  APPEND wa_filog1 TO it_filog1.
+  CLEAR : wa_filog1.
+
+  LOOP AT it_int_file_err INTO DATA(wa_err1).
+    wa_filog1-bukrs      = wa_err1-bukrs.
+    wa_filog1-interface  = wa_err1-interface.
+    wa_filog1-file_name  = wa_err1-file_name.
+    wa_filog1-err_seq_no = wa_err1-err_seq_no.
+    wa_filog1-type       = wa_err1-type.
+    wa_filog1-msg_id     = wa_err1-msg_id.
+    wa_filog1-msg_number = wa_err1-msg_number.
+    wa_filog1-message    = wa_err1-message.
+    wa_filog1-log_no     = wa_err1-log_no.
+    wa_filog1-log_msg_no = wa_err1-log_msg_no.
+    wa_filog1-message_v1 = wa_err1-message_v1.
+    wa_filog1-message_v2 = wa_err1-message_v2.
+    wa_filog1-message_v3 = wa_err1-message_v3.
+    wa_filog1-message_v4 = wa_err1-message_v4.
+    wa_filog1-cruser     = sy-uname.
+    wa_filog1-dcrdat     = sy-datum.
+    wa_filog1-tcrtim     = sy-uzeit.
+    IF wa_err1-type <> 'E'.
+      wa_filog1-file_status = 'PASS'.
+    ELSE.
+      wa_filog1-file_status = 'FAIL'.
+    ENDIF.
+    APPEND wa_filog1 TO it_filog1.
+    CLEAR : wa_filog1,wa_err1.
+  ENDLOOP.
+
+  CLEAR : wa_filog1.
+  LOOP AT it_filog1 INTO wa_filog1.
+    CONCATENATE wa_filog1-bukrs
+                wa_filog1-interface
+                wa_filog1-file_name
+                wa_filog1-err_seq_no
+                wa_filog1-type
+                wa_filog1-msg_id
+                wa_filog1-msg_number
+                wa_filog1-message
+                wa_filog1-log_no
+                wa_filog1-log_msg_no
+                wa_filog1-message_v1
+                wa_filog1-message_v2
+                wa_filog1-message_v3
+                wa_filog1-message_v4
+                wa_filog1-cruser
+                wa_filog1-dcrdat
+                wa_filog1-tcrtim
+                wa_filog1-file_status
+        INTO lv_string1 SEPARATED BY cl_abap_char_utilities=>horizontal_tab.
+    CONCATENATE lv_data_string1 lv_string1 INTO lv_data_string1 SEPARATED BY cl_abap_char_utilities=>newline.
+*    APPEND OBJBIN_FINAL.
+    CLEAR wa_filog1.
+  ENDLOOP.
+
+**Convert string to xstring
+  CALL FUNCTION 'HR_KR_STRING_TO_XSTRING'
+    EXPORTING
+*     codepage_to      = '8300'
+      unicode_string   = lv_data_string1
+*     OUT_LEN          =
+    IMPORTING
+      xstring_stream   = lv_xstring1
+    EXCEPTIONS
+      invalid_codepage = 1
+      invalid_string   = 2
+      OTHERS           = 3.
+  IF sy-subrc <> 0.
+    IF sy-subrc = 1 .
+
+    ELSEIF sy-subrc = 2 .
+      WRITE:/ 'invalid string ' .
+    ENDIF.
+  ENDIF.
+
+***Xstring to binary
+  CALL FUNCTION 'SCMS_XSTRING_TO_BINARY'
+    EXPORTING
+      buffer     = lv_xstring1
+    TABLES
+      binary_tab = lit_binary_content1.
+
+  l_attsubject = 'Log File'.
+* Create Attachment
+  TRY.
+      lo_document->add_attachment( EXPORTING
+                                      i_attachment_type = 'XLS'
+                                      i_attachment_subject = l_attsubject
+                                      i_att_content_hex = lit_binary_content1  ).
+    CATCH cx_document_bcs INTO lx_document_bcs.
+
+  ENDTRY.
+
+
+*******************************************************************************
+***************************  File 2  *******************************************
+
+
+*  TYPES : BEGIN OF ty_filog2,
+*
+*            file_line_no    TYPE string,
+*            comp_code       TYPE string,
+*            co_code         TYPE string,
+*            budget_code     TYPE string,
+*            account_code    TYPE string,
+*            monat           TYPE string,
+*            analysis_code1  TYPE string,
+*            analysis_code2  TYPE string,
+*            analysis_code3  TYPE string,
+*            analysis_code4  TYPE string,
+*            analysis_code5  TYPE string,
+*            analysis_code6  TYPE string,
+*            analysis_code7  TYPE string,
+*            analysis_code8  TYPE string,
+*            analysis_code9  TYPE string,
+*            analysis_code10 TYPE string,
+*            waers           TYPE string,
+*            debit_credit    TYPE string,
+*            description     TYPE string,
+*            journal_source  TYPE string,
+*            journal_type    TYPE string,
+*            base_amount     TYPE string,
+*            trans_date      TYPE string,
+*            due_date        TYPE string,
+*            trans_ref       TYPE string,
+*            account_code2   TYPE string,
+*            account_period3 TYPE string,
+*            gen_desc        TYPE string,
+*            gen_desc2       TYPE string,
+*            gen_desc3       TYPE string,
+*            gen_desc4       TYPE string,
+*            gen_desc5       TYPE string,
+*            gen_desc6       TYPE string,
+*            gen_desc7       TYPE string,
+*            gen_desc8       TYPE string,
+*            gen_desc9       TYPE string,
+*            gen_desc10      TYPE string,
+*            gen_desc11      TYPE string,
+*            gen_desc12      TYPE string,
+*            gen_desc13      TYPE string,
+*            gen_desc14      TYPE string,
+*            gen_desc15      TYPE string,
+*            gen_desc16      TYPE string,
+*            gen_desc17      TYPE string,
+*            gen_desc18      TYPE string,
+*            gen_desc19      TYPE string,
+*            gen_desc20      TYPE string,
+*            gen_date1       TYPE string,
+*            trans_date4     TYPE string,
+*            gen_date3       TYPE string,
+*
+*          END OF ty_filog2.
+*
+*
+*  DATA :it_filog2 TYPE TABLE OF ty_filog2,
+*        wa_filog2 TYPE ty_filog2..
+*
+*
+*  wa_filog2-file_line_no     = 'File Line No'.
+*  wa_filog2-comp_code        = 'Interface Company Code'.
+*  wa_filog2-co_code          = 'Company Code'.
+*  wa_filog2-budget_code      = 'Budget Code'.
+*  wa_filog2-account_code     = 'General Ledger Account'.
+*  wa_filog2-monat            = 'Acc Period'.
+*  wa_filog2-analysis_code1   = 'Anlysis Code1'.
+*  wa_filog2-analysis_code2   = 'Anlysis Code2'.
+*  wa_filog2-analysis_code3   = 'Anlysis Code3'.
+*  wa_filog2-analysis_code4   = 'Anlysis Code4'.
+*  wa_filog2-analysis_code5   = 'Anlysis Code5'.
+*  wa_filog2-analysis_code6   = 'Anlysis Code6'.
+*  wa_filog2-analysis_code7   = 'Anlysis Code7'.
+*  wa_filog2-analysis_code8   = 'Anlysis Code8'.
+*  wa_filog2-analysis_code9   = 'Anlysis Code9'.
+*  wa_filog2-analysis_code10  = 'Anlysis Code10'.
+*  wa_filog2-waers            = 'Currency Key'.
+*  wa_filog2-debit_credit     = 'Debit/Credit'.
+*  wa_filog2-description      = 'Item Text'.
+*  wa_filog2-journal_source   = 'Journal Source'.
+*  wa_filog2-journal_type     = 'Journal Type'.
+*  wa_filog2-base_amount      = 'Amount in Local Currency'.
+*  wa_filog2-trans_date       = 'Transaction Date'.
+*  wa_filog2-due_date         = 'Due Date'.
+*  wa_filog2-trans_ref        = 'Transaction Reference'.
+*  wa_filog2-account_code2    = 'Accounting Code2'.
+*  wa_filog2-account_period3  = 'Accounting Period3'.
+*  wa_filog2-gen_desc         = 'General Desc'.
+*  wa_filog2-gen_desc2        = 'General Desc2'.
+*  wa_filog2-gen_desc3        = 'General Desc3'.
+*  wa_filog2-gen_desc4        = 'General Desc2'.
+*  wa_filog2-gen_desc5        = 'General Desc2'.
+*  wa_filog2-gen_desc6        = 'General Desc2'.
+*  wa_filog2-gen_desc7        = 'General Desc2'.
+*  wa_filog2-gen_desc8        = 'General Desc2'.
+*  wa_filog2-gen_desc9        = 'General Desc2'.
+*  wa_filog2-gen_desc10       = 'General Desc2'.
+*  wa_filog2-gen_desc11       = 'General Desc11'.
+*  wa_filog2-gen_desc12       = 'General Desc12'.
+*  wa_filog2-gen_desc13       = 'File Name'.
+*  wa_filog2-gen_desc14       = 'Loan No'.
+*  wa_filog2-gen_desc15       = 'JV No'.
+*  wa_filog2-gen_desc16       = 'General Desc2'.
+*  wa_filog2-gen_desc17       = 'General Desc2'.
+*  wa_filog2-gen_desc18       = 'General Desc2'.
+*  wa_filog2-gen_desc19       = 'Gen Desc19/20'.
+*  wa_filog2-gen_desc20       = 'Gen Desc19/20'.
+*  wa_filog2-gen_date1        = 'General Desc2'.
+*  wa_filog2-trans_date4      = 'Value Date'.
+*  wa_filog2-gen_date3        = 'Gen Date3'.
+*
+*  APPEND wa_filog2 TO it_filog2.
+*
+*  LOOP AT it_data INTO wa_data.
+*
+*    wa_filog2-file_line_no     =   wa_data-file_line_no    .
+*    wa_filog2-comp_code        =   wa_data-comp_code       .
+*    wa_filog2-co_code          =   wa_data-co_code         .
+*    wa_filog2-budget_code      =   wa_data-budget_code     .
+*    wa_filog2-account_code     =   wa_data-account_code    .
+*    wa_filog2-monat            =   wa_data-monat           .
+*    wa_filog2-analysis_code1   =   wa_data-analysis_code1  .
+*    wa_filog2-analysis_code2   =   wa_data-analysis_code2  .
+*    wa_filog2-analysis_code3   =   wa_data-analysis_code3  .
+*    wa_filog2-analysis_code4   =   wa_data-analysis_code4  .
+*    wa_filog2-analysis_code5   =   wa_data-analysis_code5  .
+*    wa_filog2-analysis_code6   =   wa_data-analysis_code6  .
+*    wa_filog2-analysis_code7   =   wa_data-analysis_code7  .
+*    wa_filog2-analysis_code8   =   wa_data-analysis_code8  .
+*    wa_filog2-analysis_code9   =   wa_data-analysis_code9  .
+*    wa_filog2-analysis_code10  =   wa_data-analysis_code10 .
+*    wa_filog2-waers            =   wa_data-waers           .
+*    wa_filog2-debit_credit     =   wa_data-debit_credit    .
+*    wa_filog2-description      =   wa_data-description     .
+*    wa_filog2-journal_source   =   wa_data-journal_source  .
+*    wa_filog2-journal_type     =   wa_data-journal_type    .
+*    wa_filog2-base_amount      =   wa_data-base_amount     .
+*    wa_filog2-trans_date       =   wa_data-trans_date      .
+*    wa_filog2-due_date         =   wa_data-due_date        .
+*    wa_filog2-trans_ref        =   wa_data-trans_ref       .
+*    wa_filog2-account_code2    =   wa_data-account_code2   .
+*    wa_filog2-account_period3  =   wa_data-account_period3 .
+*    wa_filog2-gen_desc         =   wa_data-gen_desc        .
+*    wa_filog2-gen_desc2        =   wa_data-gen_desc2       .
+*    wa_filog2-gen_desc3        =   wa_data-gen_desc3       .
+*    wa_filog2-gen_desc4        =   wa_data-gen_desc4       .
+*    wa_filog2-gen_desc5        =   wa_data-gen_desc5       .
+*    wa_filog2-gen_desc6        =   wa_data-gen_desc6       .
+*    wa_filog2-gen_desc7        =   wa_data-gen_desc7       .
+*    wa_filog2-gen_desc8        =   wa_data-gen_desc8       .
+*    wa_filog2-gen_desc9        =   wa_data-gen_desc9       .
+*    wa_filog2-gen_desc10       =   wa_data-gen_desc10      .
+*    wa_filog2-gen_desc11       =   wa_data-gen_desc11      .
+*    wa_filog2-gen_desc12       =   wa_data-gen_desc12      .
+*    wa_filog2-gen_desc13       =   wa_data-gen_desc13      .
+*    wa_filog2-gen_desc14       =   wa_data-gen_desc14      .
+*    wa_filog2-gen_desc15       =   wa_data-gen_desc15      .
+*    wa_filog2-gen_desc16       =   wa_data-gen_desc16      .
+*    wa_filog2-gen_desc17       =   wa_data-gen_desc17      .
+*    wa_filog2-gen_desc18       =   wa_data-gen_desc18      .
+*    wa_filog2-gen_desc19       =   wa_data-gen_desc19      .
+*    wa_filog2-gen_desc20       =   wa_data-gen_desc20      .
+*    wa_filog2-gen_date1        =   wa_data-gen_date1       .
+*    wa_filog2-trans_date4      =   wa_data-trans_date4     .
+*    wa_filog2-gen_date3        =   wa_data-gen_date3       .
+*
+*    APPEND wa_filog2 TO it_filog2.
+*
+*    CLEAR: wa_data,wa_filog2.
+*  ENDLOOP.
+*
+*
+*  LOOP AT it_filog2 INTO wa_filog2.
+*
+*    CONCATENATE wa_filog2-file_line_no
+*                wa_filog2-comp_code
+*                wa_filog2-co_code
+*                wa_filog2-budget_code
+*                wa_filog2-account_code
+*                wa_filog2-monat
+*                wa_filog2-analysis_code1
+*                wa_filog2-analysis_code2
+*                wa_filog2-analysis_code3
+*                wa_filog2-analysis_code4
+*                wa_filog2-analysis_code5
+*                wa_filog2-analysis_code6
+*                wa_filog2-analysis_code7
+*                wa_filog2-analysis_code8
+*                wa_filog2-analysis_code9
+*                wa_filog2-analysis_code10
+*                wa_filog2-waers
+*                wa_filog2-debit_credit
+*                wa_filog2-description
+*                wa_filog2-journal_source
+*                wa_filog2-journal_type
+*                wa_filog2-base_amount
+*                wa_filog2-trans_date
+*                wa_filog2-due_date
+*                wa_filog2-trans_ref
+*                wa_filog2-account_code2
+*                wa_filog2-account_period3
+*                wa_filog2-gen_desc
+*                wa_filog2-gen_desc2
+*                wa_filog2-gen_desc3
+*                wa_filog2-gen_desc4
+*                wa_filog2-gen_desc5
+*                wa_filog2-gen_desc6
+*                wa_filog2-gen_desc7
+*                wa_filog2-gen_desc8
+*                wa_filog2-gen_desc9
+*                wa_filog2-gen_desc10
+*                wa_filog2-gen_desc11
+*                wa_filog2-gen_desc12
+*                wa_filog2-gen_desc13
+*                wa_filog2-gen_desc14
+*                wa_filog2-gen_desc15
+*                wa_filog2-gen_desc16
+*                wa_filog2-gen_desc17
+*                wa_filog2-gen_desc18
+*                wa_filog2-gen_desc19
+*                wa_filog2-gen_desc20
+*                wa_filog2-gen_date1
+*                wa_filog2-trans_date4
+*                wa_filog2-gen_date3
+*    INTO lv_string SEPARATED BY cl_abap_char_utilities=>horizontal_tab.
+*    CONCATENATE lv_data_string lv_string INTO lv_data_string SEPARATED BY cl_abap_char_utilities=>newline.
+**    APPEND OBJBIN_FINAL..
+*
+*
+*    CLEAR: wa_filog2.
+*  ENDLOOP.
+*
+***Convert string to xstring
+*  CALL FUNCTION 'HR_KR_STRING_TO_XSTRING'
+*    EXPORTING
+**     codepage_to      = '8300'
+*      unicode_string   = lv_data_string
+**     OUT_LEN          =
+*    IMPORTING
+*      xstring_stream   = lv_xstring
+*    EXCEPTIONS
+*      invalid_codepage = 1
+*      invalid_string   = 2
+*      OTHERS           = 3.
+*  IF sy-subrc <> 0.
+*    IF sy-subrc = 1 .
+*
+*    ELSEIF sy-subrc = 2 .
+*      WRITE:/ 'invalid string ' .
+*    ENDIF.
+*  ENDIF.
+*
+****Xstring to binary
+*  CALL FUNCTION 'SCMS_XSTRING_TO_BINARY'
+*    EXPORTING
+*      buffer     = lv_xstring
+*    TABLES
+*      binary_tab = lit_binary_content.
+*
+*  CLEAR lv_fname.
+*  IF p_ftp = 'X'.
+*    lv_fname = file_name1.
+*    l_attsubject = lv_fname .
+*  ELSE .
+*    lv_fname = gv_file_name_wo_path.
+*    l_attsubject = lv_fname .
+*  ENDIF.
+*
+**  L_ATTSUBJECT = 'Inbound Uploaded File'.
+** Create Attachment
+*  TRY.
+*      lo_document->add_attachment( EXPORTING
+*                                      i_attachment_type = 'XLS'
+*                                      i_attachment_subject = l_attsubject
+*                                      i_att_content_hex = lit_binary_content  ).
+*    CATCH cx_document_bcs INTO lx_document_bcs.
+*
+*  ENDTRY.
+
+
+  TRY.
+      lo_sender = cl_sapuser_bcs=>create( sy-uname ). "sender is the logged in user
+* Set sender to send request
+      lo_send_request->set_sender(
+      EXPORTING
+      i_sender = lo_sender ).
+    CATCH cx_address_bcs INTO lx_address_bcs.
+****Catch exception here
+  ENDTRY.
+
+
+  IF p_cop = 'X'.
+    p_email    = 'ZERCORP'.
+    p_email_cc = 'ZERCORP_CC'.
+
+    "--added by prabodh on 01.07.2026
+  ELSEIF p_gld = 'X'.
+    p_email    = 'ZERGLD'.
+    p_email_cc = 'ZERGLD_CC'.
+    "--added by prabodh on 01.07.2026
+
+  ELSEIF a3s_cfg = 'X'.
+    p_email    = 'ZERA3S'.
+    p_email_cc = 'ZERA3S_CC'.
+
+  ELSE.
+    p_email    = 'ZERRET'.
+    p_email_cc = 'ZERRET_CC'.
+  ENDIF.
+
+**Set recipient
+  LOOP AT it_fi_pro INTO DATA(wa_fi_pro) WHERE email_list = p_email .
+    lo_recipient = cl_cam_address_bcs=>create_internet_address( wa_fi_pro-smtp_addr ). "Here Recipient is email input p_email
+    TRY.
+        lo_send_request->add_recipient(
+            EXPORTING
+            i_recipient = lo_recipient
+            i_express = 'X' ).
+      CATCH cx_send_req_bcs INTO bcs_error .
+        bcs_mess = bcs_error->get_text( ).
+        MESSAGE bcs_mess TYPE 'S'.
+**Catch exception here
+    ENDTRY.
+    CLEAR: wa_fi_pro.
+  ENDLOOP.
+
+* set CC recipient in addition (optional)
+  LOOP AT it_fi_pro INTO wa_fi_pro WHERE email_list = p_email_cc .
+    lo_recipient = cl_cam_address_bcs=>create_internet_address( wa_fi_pro-smtp_addr ). "Here Recipient is email input p_email
+    TRY.
+        lo_send_request->add_recipient(
+            EXPORTING
+            i_recipient = lo_recipient
+            i_copy = 'X' ).
+      CATCH cx_send_req_bcs INTO bcs_error .
+        bcs_mess = bcs_error->get_text( ).
+        MESSAGE bcs_mess TYPE 'S'.
+**Catch exception here
+    ENDTRY.
+    CLEAR: wa_fi_pro.
+  ENDLOOP.
+
+  TRY.
+      CALL METHOD lo_send_request->set_send_immediately
+        EXPORTING
+          i_send_immediately = 'X'.
+    CATCH cx_send_req_bcs INTO bcs_error .
+      bcs_mess = bcs_error->get_text( ).
+      MESSAGE bcs_mess TYPE 'S'.
+**Catch exception here
+  ENDTRY.
+
+  TRY.
+** Send email
+      lo_send_request->send(
+      EXPORTING
+      i_with_error_screen = 'X' ).
+      COMMIT WORK.
+      IF sy-subrc = 0. "mail sent successfully
+        MESSAGE 'Email succesfully delivered' TYPE 'S'.
+      ELSE.
+        MESSAGE 'Error while sending email' TYPE 'S'.
+      ENDIF.
+    CATCH cx_send_req_bcs INTO bcs_error.
+
+      bcs_mess = bcs_error->get_text( ).
+      MESSAGE bcs_mess TYPE 'S'.
+*catch exception here
+  ENDTRY.
+
+
+ENDFORM.
+
+FORM background_job_status.
+*  BREAK-POINT.
+
+  IF a3s_cfg IS NOT INITIAL.
+    gv_jobname =  'A3S_INBOUND_DIGITAL'.
+  ELSEIF p_ret IS NOT INITIAL.
+    gv_jobname = 'FINNONE_RETAIL_UPLOAD'.
+  ELSEIF p_cop IS NOT INITIAL.
+    gv_jobname = 'FINNONE_CORP_UPLOAD'.
+    "--added by prabodh on 01.07.2026
+  ELSEIF p_gld IS NOT INITIAL.
+    gv_jobname = 'FINNONE_GOLD_UPLOAD'.
+    "--added by prabodh on 01.07.2026
+  ENDIF.
+
+  IF p_ftp = abap_true.
+
+    SELECT COUNT(*)
+      FROM tbtco
+      WHERE jobname = gv_jobname
+      AND status = 'R'.
+
+    IF sy-subrc = 0 AND sy-dbcnt = 1.
+      DATA(gv_bjobactv) = abap_true.
+
+    ELSEIF sy-subrc = 0 AND sy-dbcnt > 1 .
+      gv_jobchk = abap_true.
+      MESSAGE text-002 TYPE 'S' DISPLAY LIKE 'E'.
+      STOP.
+    ENDIF.
+
+    SELECT COUNT(*)
+      FROM tbtco
+      WHERE jobname = 'ZER_FI_INBOUND_GL_POST'
+       AND status = 'R'.
+    IF sy-subrc = 0 AND sy-dbcnt = 1.
+      DATA(gv_fjobactv) = abap_true.
+    ELSEIF sy-subrc = 0 AND sy-dbcnt > 1.
+      gv_jobchk = abap_true.
+      MESSAGE text-002 TYPE 'S' DISPLAY LIKE 'E'.
+      STOP.
+    ENDIF.
+
+    IF gv_fjobactv IS NOT INITIAL AND gv_bjobactv IS NOT INITIAL.
+      gv_jobchk = abap_true.
+      MESSAGE text-002 TYPE 'S' DISPLAY LIKE 'E'.
+      STOP.
+    ENDIF.
+
+
+  ELSEIF p_ftp <> abap_true.
+
+    SELECT COUNT(*)
+      FROM tbtco
+      WHERE jobname = gv_jobname
+      AND status = 'R'.
+
+    IF sy-subrc = 0 AND sy-dbcnt = 1.
+      gv_bjobactv = abap_true.
+    ELSEIF sy-subrc = 0 AND sy-dbcnt > 1 .
+      gv_jobchk = abap_true.
+      MESSAGE text-002 TYPE 'S' DISPLAY LIKE 'E'.
+      STOP.
+    ENDIF.
+
+    SELECT COUNT(*)
+     FROM tbtco
+     WHERE jobname = 'ZER_FI_INBOUND_GL_POST'
+       AND status = 'R'.
+
+    IF sy-subrc = 0 AND sy-dbcnt = 1. "Only one job is active
+      gv_fjobactv = abap_true.
+    ELSEIF sy-subrc = 0 AND sy-dbcnt > 1.
+      gv_jobchk = abap_true.
+      MESSAGE text-002 TYPE 'S' DISPLAY LIKE 'E'.
+      STOP.
+
+    ENDIF.
+  ENDIF.
+
+  IF ( gv_bjobactv IS NOT INITIAL OR gv_fjobactv IS NOT INITIAL ) AND sy-batch IS INITIAL.
+    gv_jobchk = abap_true.
+    MESSAGE text-002 TYPE 'S' DISPLAY LIKE 'E'.
+    STOP.
+  ENDIF.
+
+
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*&      Form  GLD
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+"--soc by prabodh on 01.07.2026
+FORM gld .
+  IF sy-sysid = 'AET' OR sy-sysid = 'AED'.
+*       patho1 = '\\10.21.35.53\FinnOne\Error\'.   "'\\10.23.235.19\FinnOne\Error\'.   "Changed by Vijay 19/7/21
+*    patho1 = '\\10.21.35.53\A3S\Error\'.   "'\\10.23.235.19\FinnOne\Error\'.   "Changed by Vijay 19/7/21
+    patho1 = 'F:\Gold loan\failure\'.   "'\\10.23.235.19\FinnOne\Error\'.   "Changed by Vijay 19/7/21
+*    patho2 = '\\10.21.35.53\FinnOne\Sucess\'. "'\\10.23.235.19\FinnOne\Sucess\'.  "Changed by Vijay 19/7/21
+*    patho2 = '\\10.21.35.53\AES\Sucess\'. "'\\10.23.235.19\FinnOne\Sucess\'.  "Changed by Vijay 19/7/21
+    patho2 = 'F:\Gold loan\Success\'. "'\\10.23.235.19\FinnOne\Sucess\'.  "Changed by Vijay 19/7/21
+    pathof = '_F.csv'.
+    pathos = '_S.csv'.
+
+    CALL FUNCTION 'RZL_READ_DIR_LOCAL'
+      EXPORTING
+*       name           = '\\10.21.35.53\FinnOne\Input\'   "'\\10.23.235.19\FinnOne\Input\'   "Changed by Vijay 19/7/21
+*       name           = '\\10.21.35.53\A3S\Input\'   "'\\10.23.235.19\FinnOne\Input\'   "Changed by Vijay 19/7/21
+        name           = 'F:\Gold loan\Input\'   "'\\10.23.235.19\FinnOne\Input\'   "Changed by Vijay 19/7/21
+      TABLES
+        file_tbl       = result
+      EXCEPTIONS
+        argument_error = 1
+        not_found      = 2
+        OTHERS         = 3.
+    IF sy-subrc <> 0.
+      MESSAGE ID sy-msgid TYPE sy-msgty NUMBER sy-msgno
+              WITH sy-msgv1 sy-msgv2 sy-msgv3 sy-msgv4.
+    ENDIF.
+
+  ENDIF.
+
+  IF sy-sysid = 'AEP'.
+*    patho1 = '\\10.1.62.154\FinnOne\Error\'.
+*    patho1 = '\\10.1.62.154\A3S\Error\'.
+    patho1 = 'E:\Gold Loan\Failure\'.
+*    patho2 = '\\10.1.62.154\FinnOne\Sucess\'.
+*    patho2 = '\\10.1.62.154\AES\Sucess\'.
+    patho2 = 'E:\Gold Loan\success\'.
+    pathof = '_F.csv'.
+    pathos = '_S.csv'.
+
+    CALL FUNCTION 'RZL_READ_DIR_LOCAL'
+      EXPORTING
+*       name           = '\\10.1.62.154\FinnOne\Input\'
+*       name           = '\\10.1.62.154\A3S\Input\'
+        name           = 'E:\Gold Loan\Input\'
+      TABLES
+        file_tbl       = result
+      EXCEPTIONS
+        argument_error = 1
+        not_found      = 2
+        OTHERS         = 3.
+    IF sy-subrc <> 0.
+      MESSAGE ID sy-msgid TYPE sy-msgty NUMBER sy-msgno
+              WITH sy-msgv1 sy-msgv2 sy-msgv3 sy-msgv4.
+    ENDIF.
+  ENDIF.
+
+  SELECT * FROM zet_fi_int_file INTO TABLE it_db_files1
+                                    WHERE interface = g_int.
+
+  DO 1 TIMES.
+    LOOP AT result INTO result.
+*      CONCATENATE RESULT-NAME  "'\\10.23.235.19\FinnOne\Input\' RESULT-NAME
+*      INTO V_FILE.
+      v_file = result-name.
+      TRANSLATE v_file TO UPPER CASE.
+      IF result-name NS '.CSV'.
+        DELETE result.
+      ENDIF.
+*      READ TABLE it_db_files1 INTO wa_db_files1 WITH KEY file_name = v_file.
+*      IF sy-subrc EQ 0.
+*        DELETE result.
+*      ENDIF.
+    ENDLOOP.
+  ENDDO.
+  IF sy-sysid = 'AEP'.
+    READ TABLE result INTO result INDEX 1.
+    IF sy-subrc EQ 0.
+*      CONCATENATE  '\\10.1.62.154\FinnOne\Input\' result-name
+*      CONCATENATE  '\\10.1.62.154\A3S\Input\' result-name
+      CONCATENATE  'E:\Gold Loan\Input\' result-name
+      INTO p_file.
+
+      file_name1 = result-name.
+
+      OPEN DATASET p_file FOR INPUT IN TEXT MODE ENCODING DEFAULT.
+      IF sy-subrc <> 0.
+        WRITE: 'Unable to Open the file ', p_file.
+        EXIT.
+      ENDIF.
+    ENDIF.
+  ELSE.
+    READ TABLE result INTO result INDEX 1.
+    IF sy-subrc EQ 0.
+*      CONCATENATE  '\\10.21.35.53\FinnOne\Input\' result-name
+*      CONCATENATE  '\\10.21.35.53\A3S\Input\' result-name
+      CONCATENATE  'F:\Gold loan\Input\' result-name
+      INTO p_file.
+
+      file_name1 = result-name.
+
+      OPEN DATASET p_file FOR INPUT IN TEXT MODE ENCODING DEFAULT.
+      IF sy-subrc <> 0.
+        WRITE: 'Unable to Open the file ', p_file.
+        EXIT.
+      ENDIF.
+    ENDIF.
+  ENDIF.
+ENDFORM.
+"--eoc by prabodh on 01.07.2026
